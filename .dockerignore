@@ -180,3 +180,6 @@ docs/legal/ACCESSIBILITY.md
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Local macOS virtualenv (the repo .venv is a Windows one)
+**/.venv-*

@@ -527,3 +527,7 @@ email-delivery-failures*.jsonl
 
 # Locale bootstrap batches, see scripts/i18n_new_locale.py
 .i18n-work/
+
+# macOS virtualenv and KGF server deploy state
+.venv-mac/
+.kgf-deploy

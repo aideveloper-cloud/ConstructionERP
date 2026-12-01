@@ -37,6 +37,10 @@ class User(Base):
     # this timestamp are considered invalid - see dependencies.get_current_user.
     # Used to invalidate existing sessions on password change.
     password_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Set when an admin chose this password (a new account, an IT reset); the
+    # person must replace it with their own before doing anything else. See
+    # dependencies.get_current_user_payload; cleared by change_password.
+    must_change_password: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0")
     # GDPR Art. 17 erasure marker. When the account holder self-erases via
     # DELETE /api/v1/users/me the row is anonymised in place (PII nulled,
     # password hash invalidated, is_active flipped False) rather than hard

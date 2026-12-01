@@ -186,7 +186,7 @@ export function ThaiOverviewPage() {
       <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="text-[11px] font-bold uppercase tracking-[1.1px] text-oe-blue">
-            {t('th_ui.overview.eyebrow', { defaultValue: 'Operations Center / ปีบัญชี {{year}}', year: fiscalYear })}
+            {t('th_ui.overview.eyebrow', { defaultValue: 'ศูนย์ปฏิบัติการ / ปีบัญชี {{year}}', year: fiscalYear })}
           </div>
           <h1 className="mb-1 mt-1 text-[25px] font-bold tracking-tight text-content-primary">
             {t('th_ui.nav.overview', { defaultValue: 'ภาพรวมธุรกิจ' })}

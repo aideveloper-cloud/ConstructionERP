@@ -355,7 +355,7 @@ export function RegisterPage() {
                     placeholder={t('auth.password_min', 'Minimum 8 characters')}
                     autoComplete="new-password"
                     required aria-required="true"
-                    minLength={8}
+                    minLength={6}
                     className="h-9 w-full rounded-lg border border-border bg-surface-primary pl-9 pr-9 text-sm text-content-primary placeholder:text-content-tertiary transition-all duration-fast ease-oe focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent hover:border-content-tertiary"
                   />
                   <button

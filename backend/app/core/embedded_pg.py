@@ -150,6 +150,13 @@ def is_requested() -> bool:
         return True
     if os.environ.get("DATABASE_URL", "").strip():
         return False
+    # The database handed over as parts (OE_DB_HOST, OE_DB_PASSWORD, ...), the
+    # way docker-compose.prod.yml does it: the settings assemble the URL from
+    # them, so this is "use my own database" too. The container entrypoint
+    # already reads it that way; without this the CLI (create-admin,
+    # promote-admin) inside such a container booted an empty embedded cluster.
+    if os.environ.get("OE_DB_PASSWORD", ""):
+        return False
     if explicit in _FALSY:
         return False
     return True

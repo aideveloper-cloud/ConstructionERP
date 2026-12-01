@@ -522,6 +522,15 @@ class Settings(BaseSettings):
     # registration can set ``OE_REGISTRATION_MODE=open`` in their .env.
     registration_mode: Literal["open", "email-verify", "admin-approve", "closed"] = "admin-approve"
 
+    # Thai edition (KGF-Construction): staff sign in with their employee ID
+    # (รหัสพนักงาน) only. The login form refuses an email address, the admin
+    # must give every new account an employee ID, and self-registration is
+    # off, bootstrap included; the first administrator comes from
+    # ``openconstructionerp create-admin``. ``false`` restores upstream
+    # behaviour (email or employee ID, registration per registration_mode).
+    # Env: ``OE_LOGIN_EMPLOYEE_CODE_ONLY`` / ``LOGIN_EMPLOYEE_CODE_ONLY``.
+    login_employee_code_only: bool = True
+
     # Who may verify a punch item. ``different_user`` (default) is the
     # four-eyes rule: the verifier must hold ``punchlist.verify`` and must not
     # be the person who resolved the item, so an item has to be resolved

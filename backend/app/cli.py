@@ -2042,12 +2042,16 @@ async def _promote_user_to_admin(session: AsyncSession, email: str) -> str:
     from sqlalchemy import func, select
 
     from app.modules.users.models import User
+    from app.modules.users.schemas import normalize_employee_code
 
-    user = (
-        await session.execute(select(User).where(func.lower(User.email) == email.strip().lower()))
-    ).scalar_one_or_none()
+    # Without an "@" the argument is an employee ID (Thai edition logins).
+    if "@" in email:
+        where = func.lower(User.email) == email.strip().lower()
+    else:
+        where = User.employee_code == normalize_employee_code(email)
+    user = (await session.execute(select(User).where(where))).scalar_one_or_none()
     if user is None or user.deleted_at is not None:
-        raise LookupError(f"No user with e-mail {email!r}.")
+        raise LookupError(f"No user with e-mail or employee ID {email!r}.")
     if user.role == "admin" and user.is_active:
         return f"{user.email} is already an active admin."
     user.role = "admin"
@@ -2078,6 +2082,87 @@ def cmd_promote_admin(args: argparse.Namespace) -> None:
     try:
         message = asyncio.run(_run())
     except LookupError as exc:
+        print(_red(str(exc)))
+        sys.exit(1)
+    print(_green(message))
+
+
+# ── First administrator (create-admin) ──────────────────────────────────────
+# With employee-ID-only login (the Thai edition default) self-registration is
+# closed, bootstrap included, so the first administrator of a fresh install is
+# made here, on the server.
+
+
+async def _create_admin(
+    session: AsyncSession,
+    employee_code: str,
+    full_name: str,
+    password: str,
+    *,
+    must_change_password: bool = False,
+) -> str:
+    """Create an active admin who signs in with ``employee_code``.
+
+    ``must_change_password`` is for an account set up on someone else's
+    behalf: they replace the password with their own at first sign-in.
+
+    Raises:
+        ValueError: The employee ID, name or password fails the admin-create
+            rules (the same schema the users API checks).
+        LookupError: Another account already holds the employee ID.
+    """
+    from fastapi import HTTPException
+    from pydantic import ValidationError
+
+    from app.config import get_settings
+    from app.modules.users.schemas import AdminUserCreate
+    from app.modules.users.service import UserService
+
+    try:
+        data = AdminUserCreate(employee_code=employee_code, full_name=full_name, password=password, role="admin")
+    except ValidationError as exc:
+        raise ValueError("; ".join(str(err["msg"]) for err in exc.errors())) from exc
+    try:
+        user = await UserService(session, get_settings()).admin_create(
+            data, must_change_password=must_change_password
+        )
+    except HTTPException as exc:
+        raise LookupError(str(exc.detail)) from exc
+    return f"Administrator {user.full_name} created. Sign in with employee ID {user.employee_code}."
+
+
+def cmd_create_admin(args: argparse.Namespace) -> None:
+    """Create an administrator who signs in with an employee ID."""
+    import getpass
+
+    code = (args.employee_code or "").strip()
+    name = (args.name or "").strip()
+    if not code or not name:
+        print(_red('Usage: openconstructionerp create-admin <employee-id> --name "Full name"'))
+        sys.exit(2)
+    password = os.environ.get("OE_ADMIN_PASSWORD") or getpass.getpass("Password (12+ characters, letters and digits): ")
+    if not os.environ.get("OE_ADMIN_PASSWORD") and getpass.getpass("Repeat password: ") != password:
+        print(_red("The passwords do not match."))
+        sys.exit(2)
+    data_dir = _data_dir_from_args(args)
+    _setup_env(data_dir, DEFAULT_HOST, DEFAULT_PORT)
+
+    import asyncio
+
+    async def _run() -> str:
+        from app.database import async_session_factory
+
+        _register_all_module_models()
+        async with async_session_factory() as session:
+            message = await _create_admin(
+                session, code, name, password, must_change_password=args.must_change_password
+            )
+            await session.commit()
+            return message
+
+    try:
+        message = asyncio.run(_run())
+    except (ValueError, LookupError) as exc:
         print(_red(str(exc)))
         sys.exit(1)
     print(_green(message))
@@ -2854,8 +2939,22 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     # Optional at parse time so ``promote-admin --data-dir X`` parses like every
     # other data-dir command; cmd_promote_admin refuses a missing e-mail.
-    promote_p.add_argument("email", nargs="?", help="E-mail of the existing account to promote")
+    promote_p.add_argument("email", nargs="?", help="E-mail or employee ID of the existing account to promote")
     _add_data_dir_arg(promote_p)
+
+    # create-admin - first administrator when self-registration is closed
+    create_admin_p = subparsers.add_parser(
+        "create-admin",
+        help="Create an administrator who signs in with an employee ID (password prompted, or OE_ADMIN_PASSWORD)",
+    )
+    create_admin_p.add_argument("employee_code", nargs="?", help="Employee ID the administrator signs in with")
+    create_admin_p.add_argument("--name", help="Full name")
+    create_admin_p.add_argument(
+        "--must-change-password",
+        action="store_true",
+        help="Make the administrator choose their own password at first sign-in",
+    )
+    _add_data_dir_arg(create_admin_p)
 
     # demo-cleanup - remove demo rows the old boot seeding wrote into real projects
     demo_cleanup_p = subparsers.add_parser(
@@ -2993,6 +3092,8 @@ def main() -> None:
         cmd_seed(args)
     elif args.command == "promote-admin":
         cmd_promote_admin(args)
+    elif args.command == "create-admin":
+        cmd_create_admin(args)
     elif args.command == "demo-cleanup":
         cmd_demo_cleanup(args)
     elif args.command == "update-reference-data":

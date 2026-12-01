@@ -13,4 +13,11 @@ export const USE_LEGACY_NAV = import.meta.env.VITE_LEGACY_NAV === 'true';
 export const UI_LANGUAGE_CODES: readonly string[] = ['th', 'en'];
 
 /** ชื่อระบบที่แสดงบนแท็บเบราว์เซอร์และเมนู เมื่อยังไม่ได้ตั้งชื่อบริษัท */
-export const PRODUCT_NAME = 'ConstructionERP';
+export const PRODUCT_NAME = 'KGF-Construction';
+
+/** โลโก้ KGF พื้นโปร่งใส (public/brand) — ตัวเต็มสำหรับหน้าเข้าสู่ระบบ ตัวสี่เหลี่ยมสำหรับเมนู */
+export const BRAND_LOGO_SRC = '/brand/kgf-logo.png';
+export const BRAND_MARK_SRC = '/brand/kgf-mark.png';
+
+/** ระบบแจ้งปัญหา IT ของ KGarden — พนักงานลืมรหัสผ่านให้แจ้งที่นี่ */
+export const IT_REPORT_URL = 'https://it.access.kgarden.co.th/report';

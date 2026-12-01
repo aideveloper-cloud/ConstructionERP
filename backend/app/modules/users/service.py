@@ -24,7 +24,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
-from app.core.demo_accounts import DEMO_ACCOUNT_EMAILS
+from app.core.demo_accounts import DEMO_ACCOUNT_EMAILS, DEMO_EMPLOYEE_CODES
 from app.core.email import get_email_service
 from app.core.events import event_bus
 from app.core.jwt_keys import decode_jwt, encode_jwt
@@ -159,6 +159,10 @@ def create_access_token(
     }
     if sid:
         payload["sid"] = sid
+    # A password an admin set must be replaced before anything else: the client
+    # sends the user to the change-password screen while this claim is present.
+    if getattr(user, "must_change_password", False):
+        payload["pwd_change"] = True
     if extra_claims:
         payload.update(extra_claims)
     return encode_jwt(payload, settings)
@@ -434,6 +438,18 @@ class UserService:
         _s = _get_settings()
         mode = getattr(_s, "registration_mode", "open") or "open"
 
+        # With employee-ID-only login every account is created by an admin (IT):
+        # a self-registered account would have no employee code and could never
+        # sign in.
+        if _s.login_employee_code_only:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=(
+                    "Self-registration is disabled. Ask an administrator for an account, "
+                    "or create the first one with 'openconstructionerp create-admin'."
+                ),
+            )
+
         # "First real user becomes admin" bootstrap, only on a genuinely fresh
         # install: no real user row at all (active or not) and no real active
         # admin. Seeded demo accounts and the desktop owner are not real users,
@@ -552,8 +568,12 @@ class UserService:
 
     # ── Admin: create user (BUG-USERS-CREATE) ──────────────────────────
 
-    async def admin_create(self, data: AdminUserCreate) -> User:
+    async def admin_create(self, data: AdminUserCreate, *, must_change_password: bool = True) -> User:
         """Admin-only: create a user with an arbitrary role / active state.
+
+        The admin chose the password, so by default the person must replace
+        it with their own at first sign-in. The ``create-admin`` CLI passes
+        ``False``: there the operator is setting up their own account.
 
         Bypasses the public-registration policy (default-to-viewer, dormant
         in gated modes, first-real-user-becomes-admin). The router gates
@@ -563,7 +583,14 @@ class UserService:
 
         Raises:
             HTTPException 409 if the email is already registered.
+            HTTPException 422 if employee-ID-only login is on and no employee
+                code was given (the account could never sign in).
         """
+        if self.settings.login_employee_code_only and not data.employee_code:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Employee code is required: staff sign in with their employee ID",
+            )
         if data.email is not None and await self.user_repo.email_exists(data.email):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -591,6 +618,7 @@ class UserService:
             role=data.role,
             locale=data.locale,
             is_active=data.is_active,
+            must_change_password=must_change_password,
             # metadata_ is the mapped attribute; metadata= would be dropped.
             metadata_={"registration": {"created_by": "admin"}},
         )
@@ -654,15 +682,23 @@ class UserService:
             # through to the real password-verify path instead of the shortcut.
             and _demo_login_enabled()
         )
-        if email_norm in _DEMO_EMAIL_WHITELIST and _demo_allowed:
-            return await self.demo_login(email_norm)
+        code_only = _get_settings().login_employee_code_only
+        if _demo_allowed:
+            # The demo accounts' employee IDs take the same shortcut as their
+            # emails; with employee-ID-only login the emails do not.
+            demo_email = DEMO_EMPLOYEE_CODES.get(email_norm.upper())
+            if demo_email is None and not code_only and email_norm in _DEMO_EMAIL_WHITELIST:
+                demo_email = email_norm
+            if demo_email is not None:
+                return await self.demo_login(demo_email)
 
         # The identifier is an email when it has an "@", otherwise an employee
         # ID (รหัสพนักงาน). Both miss the same way, so the error does not tell
-        # which kind of account exists.
+        # which kind of account exists. With employee-ID-only login an email
+        # finds no account, through the same dummy check as a wrong ID.
         identifier = (data.email or "").strip()
         if "@" in identifier:
-            user = await self.user_repo.get_by_email(identifier)
+            user = None if code_only else await self.user_repo.get_by_email(identifier)
         else:
             user = await self.user_repo.get_by_employee_code(identifier)
 
@@ -1205,6 +1241,7 @@ class UserService:
             user.id,
             hashed_password=hash_password(data.new_password),
             password_changed_at=datetime.now(UTC),
+            must_change_password=False,
         )
 
         # Audit trail - security-critical event: password change via reset token.
@@ -1336,6 +1373,7 @@ class UserService:
             user_id,
             hashed_password=hash_password(data.new_password),
             password_changed_at=datetime.now(UTC),
+            must_change_password=False,
         )
         logger.info("Password changed for user %s", user_email)
 
@@ -1350,6 +1388,35 @@ class UserService:
         # nobody could revoke, and this endpoint is exactly where somebody
         # locking an intruder out would expect revocation to work.
         return await self._issue_token_pair(user)
+
+    async def admin_reset_password(self, user_id: uuid.UUID, new_password: str) -> User:
+        """Admin sets a temporary password for someone who forgot theirs.
+
+        Staff report a forgotten password to IT (Thai edition: the KGarden IT
+        system, not an emailed link); IT sets this and reads it out to them.
+        Bumping ``password_changed_at`` signs them out everywhere, and the flag
+        makes them choose their own password at the next sign-in.
+        """
+        user = await self.get_user(user_id)
+        if not user.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This account is deactivated. Reactivate it first.",
+            )
+        user_email = user.email
+        await self.user_repo.update_fields(
+            user_id,
+            hashed_password=hash_password(new_password),
+            password_changed_at=datetime.now(UTC),
+            must_change_password=True,
+        )
+        logger.info("Password reset by an admin for user %s", user_email)
+        await _safe_publish(
+            "users.password_reset.by_admin",
+            {"user_id": str(user_id), "email": user_email},
+            source_module="oe_users",
+        )
+        return await self.get_user(user_id)
 
     async def list_users(
         self,

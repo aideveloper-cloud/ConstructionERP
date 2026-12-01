@@ -52,6 +52,7 @@ from app.dependencies import (
     SettingsDep,
 )
 from app.modules.users.schemas import (
+    AdminPasswordReset,
     AdminUserCreate,
     APIKeyCreate,
     APIKeyCreatedResponse,
@@ -699,6 +700,7 @@ async def reset_password(
 ) -> ResetPasswordResponse:
     """Reset password using a valid reset token."""
     return await service.reset_password(data)
+
 
 
 # ── Current user ───────────────────────────────────────────────────────────
@@ -1693,6 +1695,22 @@ async def update_user(
     """Update user (admin only). The echoed record is redacted in demo mode."""
     fields = data.model_dump(exclude_unset=True)
     user = await service.update_profile(user_id, **fields)
+    return redact_model(UserResponse.model_validate(user), subject_id=user.id, viewer_id=viewer_id)
+
+
+@router.post(
+    "/{user_id}/reset-password/",
+    response_model=UserResponse,
+    dependencies=[Depends(RequirePermission("users.update"))],
+)
+async def admin_reset_password(
+    user_id: uuid.UUID,
+    data: AdminPasswordReset,
+    viewer_id: CurrentUserId,
+    service: UserService = Depends(_get_service),
+) -> UserResponse:
+    """Admin sets a temporary password; the person picks their own at next sign-in."""
+    user = await service.admin_reset_password(user_id, data.new_password)
     return redact_model(UserResponse.model_validate(user), subject_id=user.id, viewer_id=viewer_id)
 
 

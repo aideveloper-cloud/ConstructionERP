@@ -1,6 +1,7 @@
 // DDC-CWICR-OE: DataDrivenConstruction · OpenConstructionERP
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
 import clsx from 'clsx';
+import { BRAND_MARK_SRC, PRODUCT_NAME, SHOW_UPSTREAM_EXTRAS } from '@/app/thai/flags';
 
 interface LogoProps {
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
@@ -28,6 +29,18 @@ const sizeMap = {
  *   4. Windows fade in
  */
 export function Logo({ size = 'md', animate = false, className }: LogoProps) {
+  // Thai edition: the KGF-Construction mark replaces the upstream icon.
+  if (!SHOW_UPSTREAM_EXTRAS) {
+    return (
+      <img
+        src={BRAND_MARK_SRC}
+        alt=""
+        aria-hidden
+        draggable={false}
+        className={clsx(sizeMap[size], 'shrink-0 object-contain', className)}
+      />
+    );
+  }
   const isSmall = size === 'xs' || size === 'sm';
   const gradientId = `oe-lg-${size}-${animate ? 'a' : 's'}`;
 
@@ -145,8 +158,14 @@ export function LogoWithText({ size = 'md', animate, showVersion = true, classNa
         )}
         style={{ fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif", letterSpacing: '-0.02em' }}
       >
-        Open<span className="text-oe-blue">Construction</span>
-        {showVersion && <span className="text-content-quaternary">ERP</span>}
+        {SHOW_UPSTREAM_EXTRAS ? (
+          <>
+            Open<span className="text-oe-blue">Construction</span>
+            {showVersion && <span className="text-content-quaternary">ERP</span>}
+          </>
+        ) : (
+          PRODUCT_NAME
+        )}
       </span>
     </div>
   );

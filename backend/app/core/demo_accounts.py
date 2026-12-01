@@ -33,6 +33,18 @@ DEMO_ACCOUNT_EMAILS: frozenset[str] = frozenset(
 )
 
 
+#: Employee IDs the seeder gives the demo accounts, so the Thai edition (which
+#: signs in by employee ID only) can reach them. Typing one of these into the
+#: login form takes the same password-free demo path as the tile, and only
+#: while demo login is allowed. Mirrored by the tiles in
+#: ``frontend/src/features/auth/LoginPage.tsx``.
+DEMO_EMPLOYEE_CODES: dict[str, str] = {
+    "ADM001": "demo@openconstructionerp.com",
+    "EST001": "estimator@openconstructionerp.com",
+    "MGR001": "manager@openconstructionerp.com",
+}
+
+
 #: The account that owns the showcase projects. Seeders used to take the first
 #: row with role ``admin``, which on a live installation is a real person, and
 #: could be one whose account had been deactivated.

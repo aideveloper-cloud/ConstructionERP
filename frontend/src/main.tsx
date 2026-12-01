@@ -8,6 +8,7 @@ import { notifyQueryError } from '@/shared/lib/queryErrorToast';
 import { initialLocaleReady } from './app/i18n';
 import { applyStoredUiScale } from '@/shared/lib/uiScale';
 import { retireStaleCaches } from './pwa/retireStaleCaches';
+import { reloadOnNewVersion } from './pwa/reloadOnNewVersion';
 import './index.css';
 // ฉบับไทย: ฟอนต์ไทย/Inter (bundle ในแอป) + ธีมตามแบบ
 import '@fontsource/noto-sans-thai/400.css';
@@ -125,6 +126,10 @@ window.addEventListener('vite:preloadError', () => {
 // name; dropping the old cache lets those visitors see the real images
 // without a hard reload. Fire and forget, it never throws.
 void retireStaleCaches();
+
+// A redeploy installs in the background; on the sign-in screens, where no work
+// can be lost, switch to it as soon as it takes over (see pwa/reloadOnNewVersion).
+reloadOnNewVersion();
 
 // The public demo is served under /demo (Caddy strips the prefix before it
 // reaches the backend, but the browser URL keeps it), so react-router needs a

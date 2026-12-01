@@ -1549,7 +1549,21 @@ async def _seed_demo_account() -> None:
     generated_creds: dict[str, str] = {}
 
     try:
+        from sqlalchemy.ext.asyncio import AsyncSession
+
+        from app.core.demo_accounts import DEMO_EMPLOYEE_CODES
         from app.modules.users.service import verify_password
+
+        demo_codes = {email: code for code, email in DEMO_EMPLOYEE_CODES.items()}
+
+        async def _free_demo_code(session: AsyncSession, email: str) -> str | None:
+            # A real employee may already hold the code; then the demo row goes
+            # without one rather than taking it.
+            code = demo_codes.get(email)
+            if code is None:
+                return None
+            holder = (await session.execute(select(User.id).where(User.employee_code == code))).first()
+            return None if holder is not None else code
 
         async with async_session_factory() as session:
             demo: User | None = None
@@ -1558,6 +1572,9 @@ async def _seed_demo_account() -> None:
                 if exists is not None:
                     if acct["email"] == "demo@openconstructionerp.com":
                         demo = exists
+                    # Rows seeded before employee IDs existed get theirs now.
+                    if exists.employee_code is None:
+                        exists.employee_code = await _free_demo_code(session, acct["email"])
                     # If operator set the env-var explicitly and the stored
                     # hash no longer matches that password, sync the hash so
                     # the documented credential always works after a restart.
@@ -1574,6 +1591,7 @@ async def _seed_demo_account() -> None:
                 user = User(
                     id=uuid.uuid4(),
                     email=acct["email"],
+                    employee_code=await _free_demo_code(session, acct["email"]),
                     hashed_password=hash_password(password),
                     full_name=acct["full_name"],
                     role=acct["role"],

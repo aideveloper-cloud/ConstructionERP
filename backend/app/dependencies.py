@@ -321,9 +321,33 @@ async def reject_revoked_session(
         )
 
 
+# What a person whose password an admin set may still reach: reading their own
+# account (who they are, the preferences the app loads on start), the password
+# change itself, and signing out. Everything else waits until they have chosen
+# their own password.
+_OWN_ACCOUNT = "/api/v1/users/me"
+_PASSWORD_CHANGE_ALLOWED = ("/api/v1/users/me/change-password", "/api/v1/users/me/sessions/")
+
+
+def reject_until_password_changed(must_change_password: bool, request: Request | None) -> None:
+    """403 every call but the allowed few while an admin-set password stands."""
+    if not must_change_password or request is None:
+        return
+    path = request.url.path
+    if path.startswith(_PASSWORD_CHANGE_ALLOWED):
+        return
+    if request.method == "GET" and (path == _OWN_ACCOUNT or path.startswith(_OWN_ACCOUNT + "/")):
+        return
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="password_change_required",
+    )
+
+
 async def get_current_user_payload(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
     settings: SettingsDep,
+    request: Request = None,  # type: ignore[assignment]
 ) -> dict[str, Any]:
     """Extract and validate the current user from the Authorization header.
 
@@ -372,6 +396,7 @@ async def get_current_user_payload(
 
                 reject_token_issued_before_password_change(iat, user.password_changed_at)
                 await reject_revoked_session(session, payload.get("sid"), user.id)
+                reject_until_password_changed(bool(getattr(user, "must_change_password", False)), request)
         except HTTPException:
             raise
         except Exception:

@@ -251,25 +251,21 @@ export default defineConfig({
       // server is HMR-driven and a stale workbox precache would mask
       // edits during development.  ``npm run build`` still emits both.
       devOptions: { enabled: false },
-      includeAssets: ['favicon.svg', 'pwa/*.svg'],
+      includeAssets: ['favicon.svg', 'pwa/*.svg', 'brand/kgf-*.png'],
       manifest: {
-        name: 'OpenConstructionERP',
-        short_name: 'OCERP',
-        description:
-          'Open-source construction cost estimation, BIM takeoff, BOQ, tendering and field operations.',
-        theme_color: '#0284c7',
-        background_color: '#f7fbff',
+        name: 'KGF-Construction',
+        short_name: 'KGF',
+        description: 'ระบบบริหารงานรับเหมาก่อสร้าง KGF-Construction',
+        theme_color: '#101d33',
+        background_color: '#ffffff',
         display: 'standalone',
         orientation: 'any',
         start_url: '/',
         scope: '/',
-        lang: 'en',
+        lang: 'th',
         icons: [
-          { src: '/pwa/icon-192.svg', sizes: '192x192', type: 'image/svg+xml', purpose: 'any' },
-          { src: '/pwa/icon-256.svg', sizes: '256x256', type: 'image/svg+xml', purpose: 'any' },
-          { src: '/pwa/icon-384.svg', sizes: '384x384', type: 'image/svg+xml', purpose: 'any' },
-          { src: '/pwa/icon-512.svg', sizes: '512x512', type: 'image/svg+xml', purpose: 'any' },
-          { src: '/pwa/icon-maskable-512.svg', sizes: '512x512', type: 'image/svg+xml', purpose: 'maskable' },
+          { src: '/brand/kgf-apple-touch.png', sizes: '180x180', type: 'image/png', purpose: 'any' },
+          { src: '/brand/kgf-icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
         ],
       },
       workbox: {

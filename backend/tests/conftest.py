@@ -394,6 +394,11 @@ os.environ.setdefault("EXPOSE_DEV_AUTH_SECRETS", "true")
 # registrant active. The two mode-specific suites (test_register_modes,
 # test_register_bootstrap) set the mode themselves and are unaffected.
 os.environ.setdefault("REGISTRATION_MODE", "open")
+# The Thai edition defaults to employee-ID-only login, which closes
+# registration and refuses email logins. The suites register and sign in by
+# email, so they run with upstream login; test_employee_code_login.py turns the
+# Thai mode on where it tests it.
+os.environ.setdefault("LOGIN_EMPLOYEE_CODE_ONLY", "false")
 
 # ── Skip demo account seeding for tests ───────────────────────────────────
 # The startup lifespan creates demo@openconstructionerp.com (and two sibling

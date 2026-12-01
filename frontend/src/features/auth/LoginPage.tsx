@@ -29,7 +29,7 @@ import {
 } from './desktopBootstrap';
 import { safeNextPath } from './nextPath';
 import { SUPPORTED_LANGUAGES, UI_LANGUAGES } from '@/app/i18n';
-import { SHOW_UPSTREAM_EXTRAS } from '@/app/thai/flags';
+import { BRAND_LOGO_SRC, PRODUCT_NAME, SHOW_UPSTREAM_EXTRAS } from '@/app/thai/flags';
 import { ThaiLoginPanel } from '@/app/thai/ThaiLoginPanel';
 import { useThemeStore } from '@/stores/useThemeStore';
 
@@ -282,10 +282,16 @@ export function LoginPage() {
         }
         // 401 = wrong identifier or password. The backend's sentence is English
         // and names only email; say it in the reader's language and name both.
+        // 429 = too many attempts from this address; the backend's sentence is
+        // English too.
         setError(
           res.status === 401
-            ? t('th_ui.login.invalid', { defaultValue: 'รหัสพนักงาน/อีเมล หรือรหัสผ่านไม่ถูกต้อง' })
-            : parsed || t('auth.invalid_credentials', 'Invalid email or password'),
+            ? t('th_ui.login.invalid', { defaultValue: 'รหัสพนักงานหรือรหัสผ่านไม่ถูกต้อง' })
+            : res.status === 429
+              ? t('th_ui.login.rate_limited', {
+                  defaultValue: 'ลองเข้าสู่ระบบหลายครั้งเกินไป กรุณารอ 1 นาทีแล้วลองใหม่',
+                })
+              : parsed || t('auth.invalid_credentials', 'Invalid email or password'),
         );
         return;
       }
@@ -307,9 +313,12 @@ export function LoginPage() {
   // for. No password is listed on purpose either: the seeder generates a fresh
   // random one per install, so any literal printed here would be wrong on every
   // install. The tiles sign in through /auth/demo-login/ instead.
+  // ``code`` is the employee ID the seeder gives the account
+  // (app.core.demo_accounts.DEMO_EMPLOYEE_CODES); the Thai edition shows it in
+  // place of the email, since staff sign in with employee IDs only.
   const demoAccounts = [
-    { email: 'demo@openconstructionerp.com', name: 'Admin', role: t('auth.demo_role_admin', 'Administrator'), color: 'bg-blue-500', letter: 'A' },
-    { email: 'manager@openconstructionerp.com', name: 'Michael Carter', role: t('auth.demo_role_manager', 'Manager'), color: 'bg-[#7cd0ff]', letter: 'M' },
+    { email: 'demo@openconstructionerp.com', code: 'ADM001', name: 'Admin', role: t('auth.demo_role_admin', 'Administrator'), color: 'bg-blue-500', letter: 'A' },
+    { email: 'manager@openconstructionerp.com', code: 'MGR001', name: 'Michael Carter', role: t('auth.demo_role_manager', 'Manager'), color: 'bg-[#7cd0ff]', letter: 'M' },
   ];
 
   const handleDemoLogin = async (demoEmail: string) => {
@@ -787,6 +796,22 @@ export function LoginPage() {
                     </span>
                   </span>
                 </div>
+              ) : !SHOW_UPSTREAM_EXTRAS ? (
+                // Thai edition: KGF-Construction, with the same small
+                // "by OpenConstructionERP" attribution the custom brand keeps
+                // (AGPL-3.0).
+                <div className="flex flex-col items-center">
+                  <img src={BRAND_LOGO_SRC} alt={PRODUCT_NAME} className="block h-20 w-auto object-contain dark:rounded-xl dark:bg-white dark:p-1.5" draggable={false} />
+                  <span
+                    className="mt-2 block text-2xl font-bold text-content-primary leading-none"
+                    style={{ fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif", letterSpacing: '-0.02em' }}
+                  >
+                    {PRODUCT_NAME}
+                  </span>
+                  <span className="mt-1.5 block text-[11px] leading-none text-content-tertiary">
+                    by <span className="font-semibold tracking-tight">OpenConstructionERP</span>
+                  </span>
+                </div>
               ) : (
                 <div className="flex items-center gap-2.5">
                   <Logo size="md" animate />
@@ -817,7 +842,7 @@ export function LoginPage() {
           </div>
 
           {/* Open-source banner (mobile) */}
-          <div className="lg:hidden mb-4 animate-stagger-in" style={{ animationDelay: '100ms' }}>
+          <div className={`${SHOW_UPSTREAM_EXTRAS ? 'lg:hidden' : 'hidden'} mb-4 animate-stagger-in`} style={{ animationDelay: '100ms' }}>
             <div className="rounded-xl bg-gradient-to-r from-oe-blue/10 via-violet-500/10 to-emerald-500/10 border border-oe-blue/20 px-4 py-3 text-center">
               <div className="flex items-center justify-center gap-1.5 mb-1">
                 <span className="relative flex h-2 w-2">
@@ -868,17 +893,17 @@ export function LoginPage() {
             <form onSubmit={handleSubmit} className="space-y-3" aria-label={t('auth.login', 'Sign in')}>
               <div className="animate-stagger-in" style={{ animationDelay: '280ms' }}>
                 {/* ฉบับไทย: เข้าด้วยรหัสพนักงานหรืออีเมล (backend แยกจากเครื่องหมาย @) */}
-                <Input id="login-email" name="username" label={t('th_ui.login.identifier', { defaultValue: 'รหัสพนักงานหรืออีเมล' })} type="text" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('th_ui.login.identifier_placeholder', { defaultValue: 'เช่น EMP001 หรือ you@company.com' })} autoComplete="username" autoCapitalize="none" spellCheck={false} required aria-required="true" autoFocus icon={<IdCard size={15} />} />
+                <Input id="login-email" name="username" label={t('th_ui.login.identifier', { defaultValue: 'รหัสพนักงาน' })} type="text" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('th_ui.login.identifier_placeholder', { defaultValue: 'เช่น EMP001' })} autoComplete="username" autoCapitalize="none" spellCheck={false} required aria-required="true" autoFocus icon={<IdCard size={15} />} />
               </div>
 
               <div className="flex flex-col gap-1 animate-stagger-in" style={{ animationDelay: '340ms' }}>
                 <div className="flex items-center justify-between">
                   <label htmlFor="login-password" className="text-sm font-medium text-content-primary">{t('auth.password', 'Password')}</label>
-                  <Link to="/forgot-password" className="text-2xs font-medium text-oe-blue hover:text-oe-blue-hover transition-colors">{t('auth.forgot_password', 'Forgot password?')}</Link>
+                  <Link to="/forgot-password" className="text-2xs font-medium text-oe-blue hover:text-oe-blue-hover transition-colors">{SHOW_UPSTREAM_EXTRAS ? t('auth.forgot_password', 'Forgot password?') : t('th_ui.login.forgot_password', { defaultValue: 'ลืมรหัสผ่าน? แจ้งฝ่ายไอที' })}</Link>
                 </div>
                 <div className="relative">
                   <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-content-tertiary"><Lock size={15} /></div>
-                  <input id="login-password" name="password" type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t('auth.password_placeholder', 'Enter your password')} autoComplete="current-password" required aria-required="true" minLength={8} className="h-9 w-full rounded-lg border border-border bg-surface-primary pl-9 pr-9 text-sm text-content-primary placeholder:text-content-tertiary transition-all duration-fast ease-oe focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent hover:border-content-tertiary" />
+                  <input id="login-password" name="password" type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t('auth.password_placeholder', 'Enter your password')} autoComplete="current-password" required aria-required="true" className="h-9 w-full rounded-lg border border-border bg-surface-primary pl-9 pr-9 text-sm text-content-primary placeholder:text-content-tertiary transition-all duration-fast ease-oe focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent hover:border-content-tertiary" />
                   <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? t('auth.hide_password', 'Hide password') : t('auth.show_password', 'Show password')} className="absolute inset-y-0 right-0 flex items-center pr-3 text-content-tertiary hover:text-content-secondary transition-colors" tabIndex={-1}>
                     {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                   </button>
@@ -942,10 +967,18 @@ export function LoginPage() {
             )}
 
             <div className="mt-4 border-t border-border-light pt-3.5 animate-stagger-in" style={{ animationDelay: '460ms' }}>
-              <p className="text-center text-xs text-content-secondary">
-                {t('auth.no_account', "Don't have an account?")}{' '}
-                <Link to="/register" className="font-medium text-oe-blue hover:text-oe-blue-hover transition-colors">{t('auth.create_account', 'Create account')}</Link>
-              </p>
+              {SHOW_UPSTREAM_EXTRAS ? (
+                <p className="text-center text-xs text-content-secondary">
+                  {t('auth.no_account', "Don't have an account?")}{' '}
+                  <Link to="/register" className="font-medium text-oe-blue hover:text-oe-blue-hover transition-colors">{t('auth.create_account', 'Create account')}</Link>
+                </p>
+              ) : (
+                // Thai edition: no self sign-up; the administrator creates
+                // each account with an employee ID.
+                <p className="text-center text-xs text-content-secondary">
+                  {t('th_ui.login.no_account', { defaultValue: 'ยังไม่มีบัญชี? ติดต่อผู้ดูแลระบบเพื่อขอรหัสพนักงาน' })}
+                </p>
+              )}
             </div>
           </div>
 
@@ -995,7 +1028,7 @@ export function LoginPage() {
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="text-[13px] font-semibold text-content-primary">{acct.name}</div>
-                        <div className="text-[11px] text-content-tertiary dark:text-content-secondary truncate">{acct.email} · {acct.role}</div>
+                        <div className="text-[11px] text-content-tertiary dark:text-content-secondary truncate">{SHOW_UPSTREAM_EXTRAS ? acct.email : acct.code} · {acct.role}</div>
                       </div>
                       <ChevronDown size={15} className="text-content-quaternary -rotate-90 group-hover:text-oe-blue transition-colors shrink-0" />
                     </button>

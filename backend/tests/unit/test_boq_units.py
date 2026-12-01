@@ -486,3 +486,15 @@ def test_pack_default_units_are_recognised_by_the_unit_system_rule(pack: str, di
     # The two sets must not overlap on this unit either, or the rule would
     # flag a pack's own default as belonging to the opposite system.
     assert unit not in other, f"{pack}.{dimension} = {declared!r} counts as both systems"
+
+
+@pytest.mark.parametrize("unit", ["ต้น", "เที่ยว", "ถุง", "ชิ้น", "ตร.ม.", "ลบ.ม.", "मीटर"])
+def test_units_written_with_combining_marks_are_accepted(unit: str) -> None:
+    """Thai tone marks and vowels are combining marks, not letters; a unit
+    containing one was refused as an unsafe shape."""
+    assert normalise_unit(unit) == unit.lower()
+
+
+@pytest.mark.parametrize("unit", ["้ต", "ต<b>", "ต้น;"])
+def test_a_combining_mark_does_not_open_the_gate(unit: str) -> None:
+    assert normalise_unit(unit) is None

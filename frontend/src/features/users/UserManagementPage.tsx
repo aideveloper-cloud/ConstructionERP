@@ -37,15 +37,18 @@ import {
   Unlock,
   Save,
   Trash2,
+  KeyRound,
 } from 'lucide-react';
 import { Card, Badge, Button, WideModal, Breadcrumb, ConfirmDialog, DismissibleInfo, IntroRichText, ModuleGuideButton } from '@/shared/ui';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { NoAccessState } from '@/shared/ui/NoAccessState';
 import { useHasPermission } from '@/shared/lib/permissionGates';
 import { usersGuide } from './usersGuide';
+import { ResetPasswordModal } from './ResetPasswordModal';
 import { useConfirm } from '@/shared/hooks/useConfirm';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useToastStore } from '@/stores/useToastStore';
+import { SHOW_UPSTREAM_EXTRAS } from '@/app/thai/flags';
 import { apiGet } from '@/shared/lib/api';
 import {
   fetchUsers,
@@ -332,13 +335,18 @@ function InviteModal({
   // at least one letter and one digit. Mirror it client-side so the picker
   // doesn't bounce off a server 422 after the fact.
   const passwordOk =
-    form.password.length >= 12 && /[A-Za-z]/.test(form.password) && /\d/.test(form.password);
-  // A login needs one identifier: the employee ID, the email, or both.
+    form.password.length >= 6 && /\d/.test(form.password);
+  // The Thai edition signs in by employee ID only, so the ID is required and
+  // the email is optional; upstream needs one of the two.
   const codeOk = !form.employee_code.trim() || EMPLOYEE_CODE_RE.test(form.employee_code.trim());
+  // Browsers autofill the admin's own saved login (an employee ID) into the
+  // email box; catch anything that is not an address before the server 422s.
+  const emailOk = !form.email.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim());
   const canSubmit =
     !isPending &&
-    (!!form.email.trim() || !!form.employee_code.trim()) &&
+    (SHOW_UPSTREAM_EXTRAS ? !!form.email.trim() || !!form.employee_code.trim() : !!form.employee_code.trim()) &&
     codeOk &&
+    emailOk &&
     !!form.full_name &&
     !!form.password &&
     passwordOk;
@@ -402,20 +410,23 @@ function InviteModal({
             className="block text-xs font-medium text-content-secondary mb-1"
           >
             {t('th_ui.users.employee_code', { defaultValue: 'รหัสพนักงาน' })}
+            {!SHOW_UPSTREAM_EXTRAS && <span className="ms-0.5 text-semantic-error">*</span>}
           </label>
           <input
             id="invite_employee_code"
+            required={!SHOW_UPSTREAM_EXTRAS}
             className={clsx(inputCls, 'font-mono uppercase')}
             value={form.employee_code}
             onChange={(e) => setForm({ ...form, employee_code: e.target.value })}
             placeholder={t('th_ui.users.employee_code_placeholder', { defaultValue: 'เช่น EMP001' })}
             autoCapitalize="characters"
+            autoComplete="off"
             spellCheck={false}
           />
           <p className={clsx('mt-1 text-xs', codeOk ? 'text-content-tertiary' : 'text-semantic-error')}>
             {codeOk
               ? t('th_ui.users.employee_code_hint', {
-                  defaultValue: 'ใช้เข้าสู่ระบบแทนอีเมลได้ ใส่อย่างน้อยหนึ่งอย่างระหว่างรหัสพนักงานกับอีเมล',
+                  defaultValue: 'พนักงานใช้รหัสนี้เข้าสู่ระบบ (จำเป็น)',
                 })
               : t('th_ui.users.employee_code_invalid', {
                   defaultValue: 'ใช้ได้เฉพาะตัวอักษรอังกฤษ ตัวเลข และ . _ -',
@@ -429,19 +440,28 @@ function InviteModal({
           >
             {t('users.email', { defaultValue: 'Email' })}
             <span className="ms-1 font-normal text-content-quaternary">
-              {t('th_ui.users.optional', { defaultValue: '(ไม่บังคับถ้ามีรหัสพนักงาน)' })}
+              {t('th_ui.users.optional', { defaultValue: '(ไม่บังคับ ใช้รับการแจ้งเตือน)' })}
             </span>
           </label>
           <input
             id="invite_email"
             className={inputCls}
             type="email"
+            autoComplete="off"
+            aria-invalid={!emailOk}
             value={form.email}
             onChange={(e) => setForm({ ...form, email: e.target.value })}
             placeholder={t('users.invite.emailPlaceholder', {
               defaultValue: 'name@company.com',
             })}
           />
+          {!emailOk && (
+            <p className="mt-1 text-xs text-semantic-error">
+              {t('th_ui.users.email_invalid', {
+                defaultValue: 'อีเมลไม่ถูกต้อง (ต้องมี @) — ถ้าไม่มีอีเมลให้เว้นว่าง',
+              })}
+            </p>
+          )}
         </div>
         <div>
           <label
@@ -454,20 +474,26 @@ function InviteModal({
             id="invite_password"
             className={inputCls}
             type="password"
+            autoComplete="new-password"
             value={form.password}
             onChange={(e) => setForm({ ...form, password: e.target.value })}
             placeholder={t('users.invite.passwordHint', {
-              defaultValue: 'Min 12 characters, with a letter and a digit',
+              defaultValue: 'Min 6 characters, with a digit',
             })}
           />
           {!!form.password && !passwordOk && (
             <p className="mt-1 text-xs text-semantic-error">
               {t('users.invite.passwordTooWeak', {
                 defaultValue:
-                  'Password must be at least 12 characters and include a letter and a digit.',
+                  'Password must be at least 6 characters and include a digit.',
               })}
             </p>
           )}
+          <p className="mt-1 text-xs text-content-tertiary">
+            {t('th_ui.users.temp_password_hint', {
+              defaultValue: 'เป็นรหัสชั่วคราว ผู้ใช้จะต้องตั้งรหัสผ่านของตัวเองเมื่อเข้าระบบครั้งแรก',
+            })}
+          </p>
         </div>
         <div>
           <label className="block text-xs font-medium text-content-secondary mb-1">
@@ -888,6 +914,7 @@ export function UserManagementPage() {
   const [filterActive, setFilterActive] = useState<'all' | 'active' | 'inactive'>('all');
   const [showInvite, setShowInvite] = useState(false);
   const [accessUser, setAccessUser] = useState<User | null>(null);
+  const [resetUser, setResetUser] = useState<User | null>(null);
 
   const { data: users = [], isLoading } = useQuery({
     queryKey: ['users', filterActive],
@@ -1262,6 +1289,13 @@ export function UserManagementPage() {
                           ? t('users.active', { defaultValue: 'Active' })
                           : t('users.inactive', { defaultValue: 'Inactive' })}
                       </Badge>
+                      {user.must_change_password && (
+                        <div className="mt-1">
+                          <Badge variant="warning">
+                            {t('th_ui.reset_password.pending_badge', { defaultValue: 'รอตั้งรหัสเอง' })}
+                          </Badge>
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-2.5 text-content-tertiary text-xs">
                       {user.last_login_at ? (
@@ -1285,6 +1319,18 @@ export function UserManagementPage() {
                           <Settings2 size={13} />
                           {t('users.access', { defaultValue: 'Access' })}
                         </button>
+                        {isAdmin && user.is_active && !isSelf && (
+                          <button
+                            onClick={() => setResetUser(user)}
+                            className="flex items-center gap-1 whitespace-nowrap px-2 py-1 rounded text-xs font-medium text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-colors"
+                            title={t('th_ui.reset_password.action_title', {
+                              defaultValue: 'ตั้งรหัสผ่านชั่วคราวให้ผู้ใช้ที่ลืมรหัส',
+                            })}
+                          >
+                            <KeyRound size={13} />
+                            {t('th_ui.reset_password.action', { defaultValue: 'รีเซ็ตรหัส' })}
+                          </button>
+                        )}
                         <button
                           onClick={() => handleToggleActive(user)}
                           disabled={isSelf}
@@ -1366,6 +1412,8 @@ export function UserManagementPage() {
       </div>
 
       {/* Invite Modal */}
+      {resetUser && <ResetPasswordModal user={resetUser} onClose={() => setResetUser(null)} />}
+
       {showInvite && (
         <InviteModal
           onClose={() => setShowInvite(false)}

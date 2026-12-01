@@ -252,6 +252,11 @@ def _is_safe_unit_shape(unit: str) -> bool:
             continue
         if ch in _BODY_EXTRA_CHARS:
             continue
+        # Combining marks belong to the letter before them: Thai tone marks
+        # and vowels ("ต้น", "เที่ยว", "ถุง") and Indic / Arabic signs are not
+        # letters on their own, and rejecting them refused every such unit.
+        if unicodedata.category(ch) in ("Mn", "Mc"):
+            continue
         return False
     return True
 

@@ -268,3 +268,33 @@ async def test_admin_role_can_award(session: AsyncSession) -> None:
     bid_id = bid.id
     awarded = await service.award_bid(bid_id, actor_role="admin")
     assert awarded.is_awarded is True
+
+
+@pytest.mark.asyncio
+async def test_a_new_rfq_serialises_like_the_create_route_returns_it(session: AsyncSession) -> None:
+    """Creating an RFQ answered 500: its ``bids`` was never loaded, so the
+    response model read it lazily outside the async context (MissingGreenlet)."""
+    from app.modules.rfq_bidding.schemas import RFQLineCreate, RFQResponse
+
+    data = _make_rfq_create(uuid.uuid4())
+    data.lines = [RFQLineCreate(line_no=1, description="Rebar DB16", unit="t", quantity="20")]
+    rfq = await RFQService(session).create_rfq(data)
+
+    body = RFQResponse.model_validate(rfq)
+    assert body.bids == []
+    assert [line.description for line in body.lines] == ["Rebar DB16"]
+
+
+@pytest.mark.asyncio
+async def test_a_bid_without_adjustments_serialises_like_the_route_returns_it(session: AsyncSession) -> None:
+    """A bid with no adjustments answered 500: ``adjustments`` was never loaded."""
+    from app.modules.rfq_bidding.schemas import RFQBidResponse
+
+    service = RFQService(session)
+    rfq = await service.create_rfq(_make_rfq_create(uuid.uuid4()))
+    await service.issue_rfq(rfq.id, actor_id=str(uuid.uuid4()), reason="Ready")
+    bid = await service.submit_bid(
+        BidCreate(rfq_id=rfq.id, bidder_contact_id=str(uuid.uuid4()), bid_amount="1000", currency_code="EUR")
+    )
+
+    assert RFQBidResponse.model_validate(bid).adjustments == []

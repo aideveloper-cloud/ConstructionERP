@@ -18,6 +18,8 @@ export interface User {
   role: UserRole;
   locale: string;
   is_active: boolean;
+  /** Still on a password an admin set; the person picks their own at sign-in. */
+  must_change_password?: boolean;
   last_login_at: string | null;
   timezone: string;
   created_at: string;
@@ -97,4 +99,9 @@ export async function setUserModuleAccess(
   data: UserModuleAccessPayload,
 ): Promise<UserModuleAccessPayload> {
   return apiPatch<UserModuleAccessPayload>(`/v1/users/${userId}/module-access/`, data);
+}
+
+// Admin sets a temporary password; the person picks their own at next sign-in.
+export async function adminResetPassword(id: string, newPassword: string): Promise<User> {
+  return apiPost<User>(`/v1/users/${id}/reset-password/`, { new_password: newPassword });
 }

@@ -23,6 +23,16 @@ def _sanitize_name(name: str) -> str:
 _COMMON_PASSWORDS: frozenset[str] = frozenset(
     {
         "password",
+        "123456",
+        "654321",
+        "111111",
+        "000000",
+        "123123",
+        "121212",
+        "112233",
+        "666666",
+        "888888",
+        "999999",
         "password1",
         "password123",
         "12345678",
@@ -51,19 +61,16 @@ _COMMON_PASSWORDS: frozenset[str] = frozenset(
 
 
 def _validate_strong_password(value: str) -> str:
-    """Reject weak passwords. Used by `UserCreate`, `ChangePasswordRequest`,
-    and `ResetPasswordRequest` so the policy is consistent everywhere.
+    """Reject weak passwords. Used by every create, change and reset path so the
+    policy is consistent everywhere.
 
-    Rules (intentionally lenient - strong enough to block trivial passwords
-    without frustrating power users):
-      - 8+ chars
-      - Must contain at least one letter and at least one digit
+    Rules (ฉบับไทย: ผ่อนให้ใช้รหัสตัวเลขล้วนแบบที่พนักงานคุ้นเคยได้):
+      - 6+ chars
+      - Must contain at least one digit
       - Must not be in the common-passwords blacklist (case-insensitive)
     """
-    if len(value) < 8:
-        raise ValueError("Password must be at least 8 characters")
-    if not any(ch.isalpha() for ch in value):
-        raise ValueError("Password must contain at least one letter")
+    if len(value) < 6:
+        raise ValueError("Password must be at least 6 characters")
     if not any(ch.isdigit() for ch in value):
         raise ValueError("Password must contain at least one digit")
     if value.lower() in _COMMON_PASSWORDS:
@@ -210,7 +217,7 @@ class UserCreate(BaseModel):
     email: EmailStr = Field(..., description="Valid email address (used for login)")
     password: str = Field(
         ...,
-        min_length=8,
+        min_length=6,
         max_length=128,
         description="Password (min 8 chars, must contain at least one letter and one digit)",
     )
@@ -295,7 +302,7 @@ class AdminUserCreate(BaseModel):
     )
     password: str = Field(
         ...,
-        min_length=12,
+        min_length=6,
         max_length=128,
         description="Password (min 12 chars, must contain at least one letter and one digit)",
     )
@@ -380,6 +387,21 @@ class UserAdminUpdate(BaseModel):
         return v
 
 
+class AdminPasswordReset(BaseModel):
+    """Admin sets a temporary password for someone locked out.
+
+    Same strength rule as every other password (6+ characters with a digit). The
+    person must replace it with their own at the next sign-in.
+    """
+
+    new_password: str = Field(..., min_length=6, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def _check_password_strength(cls, v: str) -> str:
+        return _validate_strong_password(v)
+
+
 class UserResponse(BaseModel):
     """User in API responses."""
 
@@ -392,6 +414,8 @@ class UserResponse(BaseModel):
     role: str
     locale: str
     is_active: bool
+    # Still on a password an admin set (new account, IT reset).
+    must_change_password: bool = False
     last_login_at: datetime | None
     timezone: str
     measurement_system: str
@@ -436,8 +460,8 @@ class UserPreferencesResponse(BaseModel):
 class ChangePasswordRequest(BaseModel):
     """Change password request."""
 
-    current_password: str = Field(..., min_length=8, max_length=128)
-    new_password: str = Field(..., min_length=8, max_length=128)
+    current_password: str = Field(..., min_length=6, max_length=128)
+    new_password: str = Field(..., min_length=6, max_length=128)
 
     @field_validator("new_password")
     @classmethod
@@ -506,7 +530,7 @@ class ResetPasswordRequest(BaseModel):
     model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
 
     token: str = Field(..., min_length=1, max_length=512)
-    new_password: str = Field(..., min_length=8, max_length=128)
+    new_password: str = Field(..., min_length=6, max_length=128)
 
     @field_validator("new_password")
     @classmethod

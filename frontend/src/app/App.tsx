@@ -3,7 +3,7 @@
 import { Suspense, lazy, useState, useCallback, useEffect, useLayoutEffect, useContext, createContext } from 'react';
 import { Routes, Route, Navigate, Outlet, useLocation, useMatch, useParams } from 'react-router-dom';
 import { AppLayout } from './layout';
-import { LoginPage, RegisterPage, ForgotPasswordPage, ResetPasswordPage, AuthedHome } from '@/features/auth';
+import { LoginPage, RegisterPage, ForgotPasswordPage, PasswordHelpPage, SetOwnPasswordPage, ResetPasswordPage, AuthedHome } from '@/features/auth';
 // Import the lightweight BOQ pages from their source modules directly,
 // NOT via the `@/features/boq` barrel.  The barrel re-exports
 // `BOQEditorPage`, which statically pulls `BOQGrid` → `ag-grid-react` +
@@ -22,7 +22,7 @@ import { AdminOnly } from '@/shared/auth/AdminOnly';
 import GlobalSearchModal from '@/features/search/GlobalSearchModal';
 import { useGlobalSearchStore } from '@/stores/useGlobalSearchStore';
 import { FloatingQueuePanel } from './layout/FloatingQueuePanel';
-import { useAuthStore } from '@/stores/useAuthStore';
+import { tokenRequiresPasswordChange, useAuthStore } from '@/stores/useAuthStore';
 import { useThemeStore } from '@/stores/useThemeStore';
 import { useBrandingStore } from '@/stores/useBrandingStore';
 import { usePreferencesStore } from '@/stores/usePreferencesStore';
@@ -816,7 +816,13 @@ function PageLoadingInline() {
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  // Signed in on a password an admin chose: nothing opens until the person
+  // sets their own (the server refuses the calls anyway).
+  const mustChangePassword = useAuthStore((s) => tokenRequiresPasswordChange(s.accessToken));
   const location = useLocation();
+  if (isAuthenticated && mustChangePassword) {
+    return <Navigate to="/set-password" replace />;
+  }
   if (!isAuthenticated) {
     // Preserve intended destination so the user lands where they wanted
     // after signing in (BUG-047). Avoids the "bookmarked /boq then sent
@@ -826,6 +832,16 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
     return <Navigate to={`/login${qs}`} replace />;
   }
   return <>{children}</>;
+}
+
+// The set-your-own-password screen: only for a sign-in still on an admin-set
+// password; anyone else is sent where they belong.
+function SetPasswordRoute() {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const mustChangePassword = useAuthStore((s) => tokenRequiresPasswordChange(s.accessToken));
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (!mustChangePassword) return <Navigate to="/" replace />;
+  return <SetOwnPasswordPage />;
 }
 
 // Lets each page hand its header title up to the persistent AppShell.
@@ -1230,15 +1246,17 @@ export default function App() {
         {/* Auth — public */}
         <Route path="/login" element={isAuthenticated ? <AuthedHome /> : <LoginPage />} />
         <Route path="/login-next" element={isAuthenticated ? <AuthedHome /> : <Suspense fallback={<LoadingScreen />}><LoginPageNext /></Suspense>} />
-        <Route path="/register" element={isAuthenticated ? <AuthedHome /> : <RegisterPage />} />
+        {/* Thai edition: no self sign-up, accounts come from the administrator. */}
+        <Route path="/register" element={isAuthenticated ? <AuthedHome /> : SHOW_UPSTREAM_EXTRAS ? <RegisterPage /> : <Navigate to="/login" replace />} />
         <Route path="/auth/oidc/callback" element={<Suspense fallback={<LoadingScreen />}><OidcCallbackPage /></Suspense>} />
-        <Route path="/forgot-password" element={isAuthenticated ? <AuthedHome /> : <ForgotPasswordPage />} />
+        <Route path="/forgot-password" element={isAuthenticated ? <AuthedHome /> : SHOW_UPSTREAM_EXTRAS ? <ForgotPasswordPage /> : <PasswordHelpPage />} />
         {/* The password-reset email links here (backend users/service.py).
             Rendered signed in or not: AuthedHome would forward to the
             dashboard and drop the token, and signing out on arrival would let
             any link end a session. The page drops the local session itself
             once the reset succeeds. */}
         <Route path="/auth/reset" element={<ResetPasswordPage />} />
+        <Route path="/set-password" element={<SetPasswordRoute />} />
 
         {/* Onboarding — full-screen, no layout */}
         <Route path="/onboarding" element={

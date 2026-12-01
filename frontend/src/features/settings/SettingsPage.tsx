@@ -1566,7 +1566,7 @@ export function SettingsPage() {
     },
   });
 
-  const pwValid = pwForm.current.length >= 8 && pwForm.new_.length >= 8 && pwForm.new_ === pwForm.confirm;
+  const pwValid = pwForm.current.length >= 8 && pwForm.new_.length >= 6 && pwForm.new_ === pwForm.confirm;
 
   // ── Tab state with URL sync ──────────────────────────────────────────
   const [searchParams, setSearchParams] = useSearchParams();
@@ -1848,7 +1848,7 @@ export function SettingsPage() {
               <Card className="lg:col-span-2">
                 <CardHeader
                   title={t('settings.change_password_title', { defaultValue: 'Change Password' })}
-                  subtitle={t('settings.change_password_subtitle', { defaultValue: 'Update your account password. Minimum 8 characters.' })}
+                  subtitle={t('settings.change_password_subtitle', { defaultValue: 'Update your account password. Minimum 6 characters.' })}
                 />
                 <CardContent>
                   {showPwFields ? (
@@ -1883,12 +1883,12 @@ export function SettingsPage() {
                           type="password"
                           autoComplete="new-password"
                           className="w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm text-content-primary placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue transition-colors"
-                          placeholder={t('settings.password_min_hint', { defaultValue: 'Minimum 8 characters' })}
+                          placeholder={t('settings.password_min_hint', { defaultValue: 'Minimum 6 characters' })}
                           value={pwForm.new_}
                           onChange={(e) => setPwForm((f) => ({ ...f, new_: e.target.value }))}
                         />
                         <p className="mt-1 text-xs text-content-tertiary">
-                          {t('settings.password_min_hint', { defaultValue: 'Minimum 8 characters' })}
+                          {t('settings.password_min_hint', { defaultValue: 'Minimum 6 characters' })}
                         </p>
                       </div>
                       <div>

@@ -164,6 +164,11 @@ class RFQService:
             require_full_scope=data.require_full_scope,
             created_by=uuid.UUID(user_id) if user_id else None,
             metadata_=data.metadata,
+            # Collections start empty and loaded. Left unset, a new RFQ's
+            # ``bids`` was read lazily by the response model outside the
+            # async context (MissingGreenlet), so creating an RFQ answered 500.
+            lines=[],
+            bids=[],
         )
         for position, line in enumerate(data.lines, start=1):
             rfq.lines.append(self._build_line(line, line_no=line.line_no or position))
@@ -851,6 +856,10 @@ class RFQService:
             exchange_rate_date=data.exchange_rate_date,
             exchange_rate_source=data.exchange_rate_source,
             metadata_=data.metadata,
+            # Loaded and empty from the start, as on RFQ above: a bid with no
+            # adjustments otherwise answered 500 when its response read them.
+            lines=[],
+            adjustments=[],
         )
         for line in data.lines:
             bid.lines.append(self._build_bid_line(line))

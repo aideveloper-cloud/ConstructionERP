@@ -663,7 +663,6 @@ export function LoginPageNext() {
                       placeholder={t('auth.password_placeholder', 'Enter your password')}
                       autoComplete="current-password"
                       required aria-required="true"
-                      minLength={8}
                       className="h-9 w-full rounded-lg border border-border bg-surface-primary pl-9 pr-9 text-sm text-content-primary placeholder:text-content-tertiary transition-all duration-fast ease-oe focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent hover:border-content-tertiary"
                     />
                     <button

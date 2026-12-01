@@ -51,6 +51,16 @@ function decodeTokenPayload(token: string | null): Record<string, unknown> | nul
 }
 
 /**
+ * Whether this sign-in still runs on a password an admin chose (a new
+ * account, an IT reset). The server refuses everything but the password
+ * change until the person picks their own; this claim lets the app send them
+ * straight to that screen.
+ */
+export function tokenRequiresPasswordChange(token: string | null): boolean {
+  return decodeTokenPayload(token)?.pwd_change === true;
+}
+
+/**
  * Outcome of a refresh attempt. `rejected` means the server refused the
  * refresh token (expired, revoked, password changed, account deactivated) and
  * the session is over; `transient` means the server or the network did not

@@ -29,7 +29,7 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { useBrandingStore } from '@/stores/useBrandingStore';
 import { normalizeRole } from '@/shared/lib/roles';
 import { useInboxQuery } from '@/features/inbox/useInbox';
-import { PRODUCT_NAME } from './flags';
+import { BRAND_MARK_SRC, PRODUCT_NAME } from './flags';
 
 interface ThaiNavItem {
   key: string;
@@ -100,12 +100,9 @@ export function ThaiSidebar({ onClose }: { onClose?: () => void }) {
       aria-label={t('th_ui.nav.aria', { defaultValue: 'เมนูหลัก' })}
     >
       <div className="flex items-center gap-3 border-b border-white/10 px-2 pb-4">
-        <div
-          className="grid h-[38px] w-[38px] shrink-0 place-items-center rounded-[11px] text-white"
-          style={{ background: 'linear-gradient(135deg,#4b93ff,#2454cb)' }}
-          aria-hidden
-        >
-          <LayoutGrid size={19} />
+        {/* พื้นขาวเพราะตัวอักษรในโลโก้เป็นสีดำ จะจมหายบนเมนูสีกรมท่า */}
+        <div className="grid h-[38px] w-[38px] shrink-0 place-items-center rounded-[11px] bg-white p-0.5" aria-hidden>
+          <img src={BRAND_MARK_SRC} alt="" className="h-full w-full object-contain" draggable={false} />
         </div>
         <div className="min-w-0">
           <strong className="block truncate text-[15px] tracking-tight text-white">{PRODUCT_NAME}</strong>
@@ -126,7 +123,7 @@ export function ThaiSidebar({ onClose }: { onClose?: () => void }) {
       </div>
 
       <div className="th-side-group -mb-3 px-2.5 text-[10px] font-semibold uppercase tracking-[1.3px]">
-        {t('th_ui.nav.workspace', { defaultValue: 'Workspace' })}
+        {t('th_ui.nav.workspace', { defaultValue: 'พื้นที่ทำงาน' })}
       </div>
 
       <nav className="grid gap-1">
