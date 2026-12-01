@@ -476,11 +476,19 @@ function forceLogoutRedirect(path: string, statusText: string, everywhere = fals
   // Only a refresh token the server refused ends the session for every tab.
   // Any other 401 (one endpoint refusing a fresh token, a stray auth call)
   // is this tab's problem, and the others carry on.
-  if (everywhere) useAuthStore.getState().logout();
+  // K Garden: a refused session most often means K Garden signed the person out (back-channel), so the
+  // Keycloak session is already over: straight back to /login?next=..., not through Keycloak's sign-out page.
+  if (everywhere) useAuthStore.getState().logout({ endKeycloak: false });
   else useAuthStore.getState().logoutThisTab();
   if (typeof window !== 'undefined' && !window.location.pathname.includes('/login')) {
-    window.location.href = '/login';
+    window.location.href = loginUrlForHere();
   }
+}
+
+/** K Garden: /login remembering this page (?next=), so signing in again comes back here, not the dashboard. */
+export function loginUrlForHere(): string {
+  const here = window.location.pathname + window.location.search;
+  return here && here !== '/' ? `/login?next=${encodeURIComponent(here)}` : '/login';
 }
 
 /**

@@ -1,0 +1,1 @@
+export { KgAssetsPage } from './KgAssetsPage';

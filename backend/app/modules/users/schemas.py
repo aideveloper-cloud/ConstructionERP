@@ -125,6 +125,8 @@ class TokenResponse(BaseModel):
     refresh_token: str
     token_type: str = "bearer"
     expires_in: int  # seconds
+    # K Garden: the OIDC id_token, so signing out can end the Keycloak session (id_token_hint)
+    id_token: str | None = None
 
 
 class SessionResponse(BaseModel):

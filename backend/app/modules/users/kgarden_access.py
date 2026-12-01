@@ -253,7 +253,7 @@ async def watch_access(every_seconds: float) -> None:
 _task: asyncio.Task | None = None
 
 
-def setup_problem(oidc_enabled: bool, env_file: dict[str, str | None]) -> str | None:
+def setup_problem(oidc_enabled: bool, env_file: dict[str, str | None], keycloak: bool = False) -> str | None:
     """Why central access would not work as set up, or None when it is fine.
 
     The rest of the app reads ``backend/.env`` itself, but this module reads the process
@@ -275,7 +275,9 @@ def setup_problem(oidc_enabled: bool, env_file: dict[str, str | None]) -> str | 
                 "does not end their sessions here"
             )
         return None
-    if not os.environ.get("KGARDEN_ACCESS_API_KEY"):
+    # K Garden through Keycloak (OIDC_MATCH_EMPLOYEE_CODE): the access sync switches accounts off and
+    # changes roles here itself, so the ERPNext poller is not needed.
+    if not keycloak and not os.environ.get("KGARDEN_ACCESS_API_KEY"):
         return (
             "KGARDEN_ACCESS_API_KEY is not set: access removed or changed in ERPNext will not end "
             "sessions here until the person signs in again"
@@ -291,7 +293,8 @@ def _warn_on_setup_problem() -> None:
     env_file: dict[str, str | None] = {}
     for path in _find_env_file():
         env_file = {**dotenv_values(path), **env_file}  # backend/.env wins, as in Settings
-    problem = setup_problem(bool(get_settings().oidc_enabled), env_file)
+    settings = get_settings()
+    problem = setup_problem(bool(settings.oidc_enabled), env_file, bool(settings.oidc_match_employee_code))
     if problem:
         logger.warning("K Garden access: %s", problem)
 

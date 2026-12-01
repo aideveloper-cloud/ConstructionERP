@@ -118,7 +118,8 @@ interface AuthState {
    * the session on the server. For a deliberate sign-out, or a refresh token
    * the server refused.
    */
-  logout: () => void;
+  /** `endKeycloak: false`: the K Garden session is already over (the server refused this sign-in), skip its sign-out page. */
+  logout: (opts?: { endKeycloak?: boolean }) => void;
   /**
    * Drop the session in this tab only. For a 401 that is not a verdict on the
    * session as a whole: the other tabs keep working, and a reload of this one
@@ -151,6 +152,8 @@ interface AuthState {
 }
 
 const KEY_ACCESS = 'oe_access_token';
+/** K Garden: where the OIDC sign-out (end_session + id_token) is kept for logout(). */
+export const OIDC_LOGOUT_KEY = 'oe_oidc_logout';
 const KEY_REFRESH = 'oe_refresh_token';
 const KEY_REMEMBER = 'oe_remember';
 const KEY_EMAIL = 'oe_user_email';
@@ -532,7 +535,7 @@ export function createAuthStore(env: AuthTabEnv) {
         void get().syncRoleFromServer();
       },
 
-      logout: () => {
+      logout: (opts?: { endKeycloak?: boolean }) => {
         // End the session on the server too, so a refresh token left in any
         // copy of storage is worth nothing. Best effort: signing out locally
         // must not wait on, or fail with, the network.
@@ -560,6 +563,22 @@ export function createAuthStore(env: AuthTabEnv) {
         local.removeItem(KEY_COMPANY_TYPE);
         clearSession();
         env.channel?.post({ type: 'logout' });
+        // K Garden: also end the K Garden (Keycloak) session, so the next person on this device has
+        // to sign in, and come back to the login page.
+        let oidc: { end?: string; id_token?: string } | null = null;
+        try {
+          oidc = JSON.parse(local.getItem(OIDC_LOGOUT_KEY) || 'null');
+        } catch {
+          oidc = null;
+        }
+        local.removeItem(OIDC_LOGOUT_KEY);
+        if (opts?.endKeycloak !== false && oidc?.end && oidc.id_token && typeof window !== 'undefined') {
+          const params = new URLSearchParams({
+            id_token_hint: oidc.id_token,
+            post_logout_redirect_uri: `${window.location.origin}/login`,
+          });
+          window.location.assign(`${oidc.end}?${params}`);
+        }
       },
 
       logoutThisTab: () => clearSession(),
@@ -762,6 +781,10 @@ export const useAuthStore = createAuthStore({
   fetch: (input, init) => fetch(input, init),
   reload: () => window.location.reload(),
   goToLogin: () => {
-    if (!window.location.pathname.includes('/login')) window.location.href = '/login';
+    if (!window.location.pathname.includes('/login')) {
+      // K Garden: keep the page (?next=) so signing in again comes back to it
+      const here = window.location.pathname + window.location.search;
+      window.location.href = here && here !== '/' ? `/login?next=${encodeURIComponent(here)}` : '/login';
+    }
   },
 });

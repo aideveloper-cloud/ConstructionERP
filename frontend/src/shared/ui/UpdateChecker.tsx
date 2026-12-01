@@ -47,6 +47,7 @@ import { copyToClipboard } from '@/shared/lib/browser';
 import { isTauri, openExternalUrl, openInNewTab } from '@/shared/lib/desktop';
 import { getIntlLocale } from '@/shared/lib/formatters';
 import { compareVersions, parseVersion } from '@/shared/lib/version';
+import { SHOW_UPSTREAM_EXTRAS } from '@/app/thai/flags';
 
 /* ── One-click upgrade — starts `pip install --upgrade` server-side ───
  *
@@ -198,7 +199,8 @@ const NOTES_CAP = 500;
  * update notice off for a deployment that does not want one - a demo, a
  * recording, a managed install upgraded by its own pipeline.
  */
-const UPDATE_CHECK_DISABLED = Boolean(import.meta.env.VITE_DISABLE_UPDATE_CHECK);
+// K Garden edition: this is a modified build, so the upstream release notice (and its link to their GitHub) is off.
+const UPDATE_CHECK_DISABLED = Boolean(import.meta.env.VITE_DISABLE_UPDATE_CHECK) || !SHOW_UPSTREAM_EXTRAS;
 
 /** The answer from ``GET /api/system/version-check``.
  *

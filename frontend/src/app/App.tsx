@@ -37,6 +37,7 @@ import { getLanguageByCode } from './i18n';
 import { initErrorLogger } from '@/shared/lib/errorLogger';
 import { installDesktopExternalLinks } from '@/shared/lib/desktop';
 import { SHOW_UPSTREAM_EXTRAS } from './thai/flags';
+import { KgAboutPage } from './thai/KgAboutPage';
 import { isBlockedInThaiEdition } from './thai/editionScope';
 import { NotInThaiEdition } from './thai/NotInThaiEdition';
 
@@ -415,6 +416,9 @@ const ServicePage = lazy(() =>
 );
 const SubcontractorsPage = lazy(() =>
   import('@/features/subcontractors').then((m) => ({ default: m.SubcontractorsPage }))
+);
+const KgAssetsPage = lazy(() =>
+  import('@/features/kg-assets').then((m) => ({ default: m.KgAssetsPage }))
 );
 const EquipmentPage = lazy(() =>
   import('@/features/equipment').then((m) => ({ default: m.EquipmentPage }))
@@ -1564,7 +1568,7 @@ export default function App() {
         <Route path="/projects/:projectId/rfq-bidding" element={<P title="RFQ Bidding"><RFQBiddingPage /></P>} />
         <Route path="/saved-views" element={<P title="Saved Views"><SavedViewsPage /></P>} />
         <Route path="/projects/:projectId/saved-views" element={<P title="Saved Views"><SavedViewsPage /></P>} />
-        <Route path="/about" element={<P title="About"><AboutPage /></P>} />
+        <Route path="/about" element={<P title="About">{SHOW_UPSTREAM_EXTRAS ? <AboutPage /> : <KgAboutPage />}</P>} />
         <Route path="/how-it-works" element={<P title="How it works"><HowItWorksPage /></P>} />
         {/* Cases (playbooks) - list at /cases, the stepper at /cases/:playbookId
             (one component serves both so it stays a single lazy chunk).
@@ -1629,7 +1633,9 @@ export default function App() {
         {/* 18-Modules Wave — Field Operations */}
         <Route path="/service" element={<P title="Service & Maintenance"><ServicePage /></P>} />
         <Route path="/projects/:projectId/service" element={<P title="Service & Maintenance"><ServicePage /></P>} />
-        <Route path="/equipment" element={<P title="Equipment & Fleet"><EquipmentPage /></P>} />
+        {/* K Garden: the machinery-and-equipment menu opens the company asset register; the fleet page stays below */}
+        <Route path="/equipment" element={<P title="ทรัพย์สินบริษัท"><KgAssetsPage /></P>} />
+        <Route path="/equipment/fleet" element={<P title="Equipment & Fleet"><EquipmentPage /></P>} />
         {/* The fleet is a company register, not a project one: only a hire
             (EquipmentRental) carries a project, the machine itself does not.
             A route with :projectId in it promised a filter the data cannot

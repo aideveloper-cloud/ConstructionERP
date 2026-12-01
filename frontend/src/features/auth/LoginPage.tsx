@@ -74,6 +74,40 @@ function ThemeSwitch() {
   );
 }
 
+type OidcConfig = {
+  enabled: boolean;
+  issuer_url: string;
+  authorization_endpoint?: string;
+  end_session_endpoint?: string;
+  client_id: string;
+  scopes: string;
+  prompt?: string;
+  kgarden?: boolean;
+};
+
+/** Send the browser to the OIDC provider. state and nonce tie the answer to this browser (OidcCallback). */
+function startOidcSignIn(cfg: OidcConfig, next = '/') {
+  const state = crypto.randomUUID();
+  // K Garden: the page the person was sent to (e.g. /approvals from the home page) survives the round trip.
+  sessionStorage.setItem('oe_oidc_next', next);
+  const nonce = crypto.randomUUID();
+  sessionStorage.setItem('oe_oidc_state', state);
+  sessionStorage.setItem('oe_oidc_nonce', nonce);
+  sessionStorage.setItem('oe_oidc_end_session', cfg.end_session_endpoint || '');
+  const params = new URLSearchParams({
+    client_id: cfg.client_id,
+    response_type: 'code',
+    scope: cfg.scopes,
+    redirect_uri: `${window.location.origin}/auth/oidc/callback`,
+    state,
+    nonce,
+  });
+  if (cfg.kgarden) params.set('ui_locales', 'th');
+  if (cfg.prompt) params.set('prompt', cfg.prompt);
+  const authorize = cfg.authorization_endpoint || `${cfg.issuer_url}/protocol/openid-connect/auth`;
+  window.location.href = `${authorize}?${params}`;
+}
+
 export function LoginPage() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
@@ -239,18 +273,19 @@ export function LoginPage() {
   }, []);
 
   // OIDC configuration (fetched once on mount)
-  const [oidcConfig, setOidcConfig] = useState<{
-    enabled: boolean;
-    issuer_url: string;
-    client_id: string;
-    scopes: string;
-  } | null>(null);
+  const [oidcConfig, setOidcConfig] = useState<OidcConfig | null>(null);
+  // K Garden: ?local=1 keeps the password form for break-glass accounts; otherwise the login page
+  // goes straight to the one K Garden sign-in.
+  const localLogin = new URLSearchParams(location.search).get('local') === '1';
   useEffect(() => {
     fetch('/api/v1/users/auth/oidc/config/')
       .then((r) => r.json())
-      .then((d) => setOidcConfig(d))
+      .then((d: OidcConfig) => {
+        setOidcConfig(d);
+        if (d?.enabled && d.kgarden && !localLogin) startOidcSignIn(d, nextPath);
+      })
       .catch(() => setOidcConfig(null));
-  }, []);
+  }, [localLogin, nextPath]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -944,24 +979,11 @@ export function LoginPage() {
                   size="lg"
                   className="w-full"
                   icon={<ShieldCheck size={16} />}
-                  onClick={() => {
-                    // state ties the provider's answer to this browser (checked in OidcCallback).
-                    const state = crypto.randomUUID();
-                    sessionStorage.setItem('oe_oidc_state', state);
-                    const params = new URLSearchParams({
-                      client_id: oidcConfig.client_id,
-                      response_type: 'code',
-                      scope: oidcConfig.scopes,
-                      redirect_uri: `${window.location.origin}/auth/oidc/callback`,
-                      state,
-                    });
-                    const authorize =
-                      oidcConfig.authorization_endpoint ||
-                      `${oidcConfig.issuer_url}/protocol/openid-connect/auth`;
-                    window.location.href = `${authorize}?${params}`;
-                  }}
+                  onClick={() => startOidcSignIn(oidcConfig, nextPath)}
                 >
-                  {t('auth.sso_login', { defaultValue: 'Sign in with SSO' })}
+                  {oidcConfig.kgarden
+                    ? t('auth.kgarden_login', { defaultValue: 'เข้าสู่ระบบด้วย K Garden' })
+                    : t('auth.sso_login', { defaultValue: 'Sign in with SSO' })}
                 </Button>
               </div>
             )}

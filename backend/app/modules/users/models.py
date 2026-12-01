@@ -176,6 +176,9 @@ class UserSession(Base):
     # names one session, indexed because every authenticated request looks a
     # token up by it.
     sid: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    # K Garden: the Keycloak session (its ``sid``) this login came from, so Keycloak's back-channel
+    # logout (someone signs out anywhere in K Garden) revokes it. Empty for password logins.
+    oidc_sid: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
     user_id: Mapped[uuid.UUID] = mapped_column(
         GUID(),
         ForeignKey("oe_users_user.id", ondelete="CASCADE"),

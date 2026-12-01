@@ -34,10 +34,11 @@ Endpoints:
     PATCH /{id}                 - Update user (admin only)
 """
 
+import logging
 import uuid
 from typing import Any, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel
 
 from app.core.demo_accounts import DEMO_ACCOUNT_EMAILS
@@ -184,6 +185,8 @@ class TourStatePayload(BaseModel):
 
     tours: dict[str, TourStateEntry]
 
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["users"])
 
@@ -435,6 +438,38 @@ async def refresh(
 # ── OIDC / Keycloak authentication ─────────────────────────────────────────
 
 
+def _oidc_url(url: str, *, for_server: bool) -> str:
+    """Move a provider address between the browser's issuer and the server's internal one.
+
+    K Garden runs Keycloak at an address browsers use (``oidc_issuer_url``) that a container may not
+    reach; ``oidc_internal_issuer_url`` is the same Keycloak as this server reaches it. Keycloak may
+    answer discovery with either host, so both directions are mapped.
+    """
+    from app.config import get_settings
+
+    s = get_settings()
+    public = s.oidc_issuer_url.rstrip("/")
+    internal = (s.oidc_internal_issuer_url or "").rstrip("/")
+    if not url or not internal or internal == public:
+        return url
+    if for_server and url.startswith(public):
+        return internal + url[len(public) :]
+    if not for_server and url.startswith(internal):
+        return public + url[len(internal) :]
+    return url
+
+
+async def _oidc_discovery(client) -> dict:
+    from app.config import get_settings
+
+    s = get_settings()
+    base = (s.oidc_internal_issuer_url or s.oidc_issuer_url).rstrip("/")
+    resp = await client.get(f"{base}/.well-known/openid-configuration")
+    if resp.status_code != 200:
+        raise HTTPException(status_code=502, detail="Could not reach OIDC provider.")
+    return resp.json()
+
+
 @router.get("/auth/oidc/config/")
 async def oidc_config() -> dict:
     """Return OIDC configuration for the frontend login page.
@@ -450,22 +485,100 @@ async def oidc_config() -> dict:
     # The provider's authorization endpoint from its discovery document, so the login page works
     # with any OIDC provider (ERPNext / K Garden core, Keycloak, ...), not only Keycloak's path.
     authorization_endpoint = ""
+    end_session_endpoint = ""
     import httpx
 
     try:
         async with httpx.AsyncClient(timeout=5) as client:
-            disc = await client.get(f"{s.oidc_issuer_url.rstrip('/')}/.well-known/openid-configuration")
-            if disc.status_code == 200:
-                authorization_endpoint = disc.json().get("authorization_endpoint", "")
-    except httpx.HTTPError:
+            disc = await _oidc_discovery(client)
+            authorization_endpoint = _oidc_url(disc.get("authorization_endpoint", ""), for_server=False)
+            end_session_endpoint = _oidc_url(disc.get("end_session_endpoint", ""), for_server=False)
+    except (httpx.HTTPError, HTTPException, ValueError):
         pass
     return {
         "enabled": True,
         "issuer_url": s.oidc_issuer_url,
         "authorization_endpoint": authorization_endpoint,
+        "end_session_endpoint": end_session_endpoint,
         "client_id": s.oidc_client_id,
         "scopes": s.oidc_scopes,
+        "prompt": s.oidc_prompt,
+        # K Garden: the login page goes straight to the K Garden sign-in (password only via ?local=1)
+        "kgarden": bool(s.oidc_match_employee_code),
     }
+
+
+async def _verified_id_token(client, disc: dict, tokens: dict, nonce: str) -> dict:
+    """The id_token's claims, signature checked with the provider's keys, issuer, audience and nonce."""
+    from jose import JWTError, jwt
+
+    from app.config import get_settings
+
+    s = get_settings()
+    raw = tokens.get("id_token") or ""
+    if not raw:
+        raise HTTPException(status_code=401, detail="OIDC provider returned no id_token.")
+    keys = await client.get(_oidc_url(disc["jwks_uri"], for_server=True))
+    if keys.status_code != 200:
+        raise HTTPException(status_code=502, detail="Could not read the OIDC provider's keys.")
+    issuers = {s.oidc_issuer_url.rstrip("/"), str(disc.get("issuer", "")).rstrip("/")}
+    claims: dict | None = None
+    for issuer in issuers:
+        try:
+            claims = jwt.decode(
+                raw,
+                keys.json(),
+                algorithms=["RS256", "ES256", "PS256"],
+                audience=s.oidc_client_id,
+                issuer=issuer,
+                access_token=tokens.get("access_token"),
+            )
+            break
+        except JWTError:
+            continue
+    if claims is None:
+        raise HTTPException(status_code=401, detail="The sign-in answer could not be verified.")
+    if not nonce or claims.get("nonce") != nonce:
+        raise HTTPException(status_code=401, detail="The sign-in expired or did not start here. Please try again.")
+    return claims
+
+
+BACKCHANNEL_EVENT = "http://schemas.openid.net/event/backchannel-logout"
+
+
+@router.post("/auth/oidc/backchannel-logout/")
+async def oidc_backchannel_logout(request: Request, service: UserService = Depends(_get_service)) -> Response:
+    """K Garden: Keycloak calls this (server to server) when a K Garden session ends anywhere - the home
+    page's sign-out, another app's sign-out, an admin ending it. The signed logout_token names the Keycloak
+    session (``sid``); every ConstructionERP session opened from it is revoked, so the next request from
+    that browser is refused and goes back to the K Garden sign-in. OpenID Connect Back-Channel Logout 1.0."""
+    import httpx
+    from jose import JWTError, jwt
+
+    from app.config import get_settings
+
+    s = get_settings()
+    form = await request.form()
+    raw = str(form.get("logout_token") or "")
+    if not s.oidc_enabled or not s.oidc_issuer_url or not raw:
+        raise HTTPException(status_code=400, detail="invalid_request")
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        disc = await _oidc_discovery(client)
+        keys = await client.get(_oidc_url(disc["jwks_uri"], for_server=True))
+    claims: dict | None = None
+    for issuer in {s.oidc_issuer_url.rstrip("/"), str(disc.get("issuer", "")).rstrip("/")}:
+        try:
+            claims = jwt.decode(raw, keys.json(), algorithms=["RS256", "ES256", "PS256"],
+                                audience=s.oidc_client_id, issuer=issuer, options={"verify_at_hash": False})
+            break
+        except JWTError:
+            continue
+    if claims is None or BACKCHANNEL_EVENT not in (claims.get("events") or {}) or "nonce" in claims or not claims.get("sid"):
+        logger.info("K Garden back-channel logout refused: token not valid")
+        raise HTTPException(status_code=400, detail="invalid_request")
+    ended = await service.revoke_oidc_sessions(str(claims["sid"]))
+    logger.info("K Garden back-channel logout: %d session(s) ended", ended)
+    return Response(status_code=200, headers={"Cache-Control": "no-store"})
 
 
 @router.post("/auth/oidc/callback/", response_model=TokenResponse)
@@ -483,6 +596,11 @@ async def oidc_callback(
     2. Validates the ID token signature and claims.
     3. Finds or creates a local User matched by ``oidc_sub``.
     4. Issues local JWT access + refresh tokens.
+
+    K Garden (``oidc_match_employee_code``): the verified id_token's claims are used (Keycloak's
+    userinfo refuses a token issued for the browser's address when asked at the internal one), the
+    person is matched to an existing account by employee code, and role and projects come from the
+    kg_* claims the K Garden access sync puts in Keycloak.
     """
     from app.config import get_settings
 
@@ -498,17 +616,12 @@ async def oidc_callback(
 
     import httpx
 
-    # Discover provider endpoints
     async with httpx.AsyncClient(timeout=10) as client:
-        well_known = f"{s.oidc_issuer_url.rstrip('/')}/.well-known/openid-configuration"
-        disc_resp = await client.get(well_known)
-        if disc_resp.status_code != 200:
-            raise HTTPException(status_code=502, detail="Could not reach OIDC provider.")
-        disc = disc_resp.json()
+        disc = await _oidc_discovery(client)
 
         # Exchange code for tokens
         token_resp = await client.post(
-            disc["token_endpoint"],
+            _oidc_url(disc["token_endpoint"], for_server=True),
             data={
                 "grant_type": "authorization_code",
                 "code": code,
@@ -518,19 +631,46 @@ async def oidc_callback(
             },
         )
         if token_resp.status_code != 200:
+            logger.warning("OIDC token exchange refused: %s", token_resp.status_code)
             raise HTTPException(status_code=401, detail="OIDC token exchange failed.")
         tokens = token_resp.json()
 
-        # Fetch userinfo
-        userinfo_resp = await client.get(
-            disc["userinfo_endpoint"],
-            headers={"Authorization": f"Bearer {tokens['access_token']}"},
-        )
-        if userinfo_resp.status_code != 200:
-            raise HTTPException(status_code=401, detail="Could not fetch user info from OIDC provider.")
-        userinfo = userinfo_resp.json()
+        if s.oidc_match_employee_code:
+            userinfo = await _verified_id_token(client, disc, tokens, str(body.get("nonce") or ""))
+        else:
+            # Fetch userinfo
+            userinfo_resp = await client.get(
+                _oidc_url(disc["userinfo_endpoint"], for_server=True),
+                headers={"Authorization": f"Bearer {tokens['access_token']}"},
+            )
+            if userinfo_resp.status_code != 200:
+                raise HTTPException(status_code=401, detail="Could not fetch user info from OIDC provider.")
+            userinfo = userinfo_resp.json()
 
     from app.modules.users import kgarden_access
+
+    if s.oidc_match_employee_code:
+        from app.modules.users.schemas import normalize_employee_code
+
+        sub = str(userinfo.get("sub") or "")
+        employee_code = normalize_employee_code(
+            str(userinfo.get("kg_employee_code") or userinfo.get("preferred_username") or "")
+        )
+        if not sub or not employee_code:
+            raise HTTPException(status_code=400, detail="OIDC provider did not return the employee code.")
+        role = kgarden_access.role_for(userinfo) if kgarden_access.is_kgarden(userinfo) else None
+        result = await service.oidc_login_employee_code(
+            oidc_sub=sub,
+            oidc_issuer=s.oidc_issuer_url,
+            employee_code=employee_code,
+            role=role,
+            oidc_sid=str(userinfo.get("sid") or "") or None,
+        )
+        if role is not None:
+            await kgarden_access.sync_projects_for(service.session, sub, kgarden_access.project_ids(userinfo))
+        logger.info("K Garden sign-in: employee %s (role %s)", employee_code, role or "unchanged")
+        result.id_token = tokens.get("id_token")
+        return result
 
     kgarden = kgarden_access.is_kgarden(userinfo)
     sub = kgarden_access.subject(userinfo) if kgarden else userinfo.get("sub", "")

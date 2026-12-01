@@ -276,7 +276,7 @@ class UserService:
 
     # ── Sessions ───────────────────────────────────────────────────────
 
-    async def _issue_token_pair(self, user: User, *, sid: str | None = None) -> TokenResponse:
+    async def _issue_token_pair(self, user: User, *, sid: str | None = None, oidc_sid: str | None = None) -> TokenResponse:
         """Mint an access/refresh pair belonging to one revocable session.
 
         The single place in this service that mints a pair. Every endpoint
@@ -291,14 +291,14 @@ class UserService:
         multiply rows or escape a revocation: the new pair carries the same
         name as the old, so the row that refuses one refuses the other.
         """
-        sid = await self._open_session(user) if sid is None else await self._extend_session(sid, user)
+        sid = await self._open_session(user, oidc_sid=oidc_sid) if sid is None else await self._extend_session(sid, user)
         return TokenResponse(
             access_token=create_access_token(user, self.settings, sid=sid),
             refresh_token=create_refresh_token(user, self.settings, sid=sid),
             expires_in=self.settings.jwt_expire_minutes * 60,
         )
 
-    async def _open_session(self, user: User) -> str:
+    async def _open_session(self, user: User, *, oidc_sid: str | None = None) -> str:
         """Record a new session and return the ``sid`` its tokens will carry.
 
         Flushed rather than left pending so the insert is ordered before the
@@ -314,6 +314,7 @@ class UserService:
         self.session.add(
             UserSession(
                 sid=sid,
+                oidc_sid=oidc_sid or None,
                 user_id=user.id,
                 # The refresh horizon, matching the refresh token minted with
                 # it. Also the pruning boundary, so it must never be shorter
@@ -1053,6 +1054,60 @@ class UserService:
             )
 
         return await self._issue_token_pair(user)
+
+    async def oidc_login_employee_code(
+        self,
+        *,
+        oidc_sub: str,
+        oidc_issuer: str,
+        employee_code: str,
+        role: str | None = None,
+        oidc_sid: str | None = None,
+    ) -> TokenResponse:
+        """K Garden: sign in the EXISTING account with this employee code (never by email, never created).
+
+        Accounts come from the K Garden access sync. The Keycloak subject is linked on the first sign-in
+        and must match afterwards, so another Keycloak account can never take this one over. ``role``
+        (from the K Garden claims) is applied on every sign-in. An account switched off here because
+        K Garden access was removed is switched on again by a sign-in K Garden allowed.
+        """
+        from sqlalchemy import select
+
+        from app.modules.users.models import User
+
+        user = (await self.session.execute(select(User).where(User.employee_code == employee_code))).scalar_one_or_none()
+        if user is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"ยังไม่มีบัญชีในระบบก่อสร้างสำหรับรหัสพนักงาน {employee_code} กรุณาติดต่อผู้ดูแลระบบ",
+            )
+        if user.oidc_sub and user.oidc_sub != oidc_sub:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="บัญชีนี้ผูกกับผู้ใช้ K Garden คนอื่นอยู่ กรุณาติดต่อผู้ดูแลระบบ",
+            )
+        user.oidc_sub = oidc_sub
+        user.oidc_issuer = oidc_issuer
+        # Signing in through K Garden, the person never uses a ConstructionERP password, so the
+        # "set your own password" step (accounts an admin or the access sync created) does not apply.
+        user.must_change_password = False
+        if role:
+            user.role = role
+            user.is_active = True
+        if not user.is_active:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="บัญชีนี้ถูกปิดใช้งาน")
+        await self.session.flush()
+        return await self._issue_token_pair(user, oidc_sid=oidc_sid)
+
+    async def revoke_oidc_sessions(self, oidc_sid: str) -> int:
+        """K Garden back-channel logout: end every session opened from this Keycloak session."""
+        result = await self.session.execute(
+            update(UserSession)
+            .where(UserSession.oidc_sid == oidc_sid, UserSession.revoked_at.is_(None))
+            .values(revoked_at=datetime.now(UTC))
+        )
+        await self.session.flush()
+        return result.rowcount or 0
 
     async def refresh_tokens(self, refresh_token: str) -> TokenResponse:
         """Issue new token pair from a valid refresh token.

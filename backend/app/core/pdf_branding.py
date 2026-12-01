@@ -66,7 +66,7 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 #: The brand shown when no workspace branding is set (or it cannot be read).
-DEFAULT_BRAND = "OpenConstructionERP"
+DEFAULT_BRAND = "KGF-Construction"
 
 #: Footer text colour and header brand colour - the platform default accent.
 #: Kept module-level (not configurable in this MVP) so every PDF stays

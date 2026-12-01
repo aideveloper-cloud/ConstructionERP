@@ -419,7 +419,7 @@ class TestTemplates:
     def test_wrap_contains_boilerplate(self):
         html = wrap("Title", "<p>Body</p>")
         assert "<!DOCTYPE html>" in html
-        assert "OpenConstructionERP" in html
+        assert "KGF-Construction" in html
         assert "Title" in html
         assert "<p>Body</p>" in html
 
@@ -434,7 +434,7 @@ class TestTemplates:
             reset_url="https://x.y/r?token=T",
             token_lifetime_minutes=45,
         )
-        assert "Reset your OpenConstructionERP password" in subject
+        assert "Reset your KGF-Construction password" in subject
         assert "Alice" in html
         assert "https://x.y/r?token=T" in html
         assert "45 minutes" in html

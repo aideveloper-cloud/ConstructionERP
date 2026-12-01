@@ -8,7 +8,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
-import { readRememberChoice, useAuthStore } from '@/stores/useAuthStore';
+import { OIDC_LOGOUT_KEY, readRememberChoice, useAuthStore } from '@/stores/useAuthStore';
+import { safeNextPath } from './nextPath';
 
 export function OidcCallback() {
   const [searchParams] = useSearchParams();
@@ -38,11 +39,17 @@ export function OidcCallback() {
       return;
     }
 
+    const nonce = sessionStorage.getItem('oe_oidc_nonce') || '';
+    const endSession = sessionStorage.getItem('oe_oidc_end_session') || '';
+    sessionStorage.removeItem('oe_oidc_nonce');
+    sessionStorage.removeItem('oe_oidc_end_session');
+
     fetch('/api/v1/users/auth/oidc/callback/', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         code,
+        nonce,
         redirect_uri: `${window.location.origin}/auth/oidc/callback`,
       }),
     })
@@ -54,8 +61,15 @@ export function OidcCallback() {
         return res.json();
       })
       .then((data) => {
+        // K Garden: signing out here also ends the K Garden (Keycloak) session (see useAuthStore.logout).
+        if (data.id_token && endSession) {
+          localStorage.setItem(OIDC_LOGOUT_KEY, JSON.stringify({ end: endSession, id_token: data.id_token }));
+        }
         setTokens(data.access_token, data.refresh_token, readRememberChoice());
-        navigate('/', { replace: true });
+        // back to the page the sign-in started from (validated: internal paths only)
+        const next = safeNextPath(`next=${encodeURIComponent(sessionStorage.getItem('oe_oidc_next') || '/')}`);
+        sessionStorage.removeItem('oe_oidc_next');
+        navigate(next, { replace: true });
       })
       .catch((err) => {
         setError(err instanceof Error ? err.message : 'SSO login failed');

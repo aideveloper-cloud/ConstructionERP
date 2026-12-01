@@ -272,7 +272,7 @@ def _document(buffer: io.BytesIO, title: str, *, letterhead_on_first_page: bool 
     if meta["author"] == DEFAULT_BRAND:
         # An unbranded workspace keeps the properties these letters always had.
         meta = {
-            "author": "OpenConstructionERP",
+            "author": "KGF-Construction",
             "subject": "Tender decision · DDC-CWICR-OE",
             "creator": "OpenConstructionERP · DataDrivenConstruction",
             "producer": "OpenConstructionERP / reportlab · datadrivenconstruction.io",

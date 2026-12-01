@@ -293,7 +293,7 @@ class Settings(BaseSettings):
         )
 
     # ── App ──────────────────────────────────────────────────────────────
-    app_name: str = "OpenConstructionERP"
+    app_name: str = "KGF-Construction"
     app_version: str = Field(default_factory=_detect_version)
     app_env: Literal["development", "staging", "production"] = "development"
     # Off unless asked for. Debug switches on verbose 422 bodies (the raw
@@ -494,6 +494,17 @@ class Settings(BaseSettings):
     # Groups are read from the userinfo "groups" claim (Keycloak sends this when
     # the groups client scope is included). First matching group wins.
     oidc_group_role_map: str = ""
+    # K Garden (Keycloak): the issuer as THIS server reaches it when browsers use another address
+    # (containers: the browser's kc.localhost is not the server's). Server-side calls (discovery, token,
+    # keys) go here; browser addresses stay on oidc_issuer_url. Empty = same as oidc_issuer_url.
+    oidc_internal_issuer_url: str = ""
+    # Keycloak ``prompt``: "" uses the K Garden sign-in the person already has; "login" asks every time
+    # (shared tablets).
+    oidc_prompt: str = ""
+    # K Garden: an OIDC sign-in is matched to an EXISTING account by employee code (the Keycloak user
+    # name, claim kg_employee_code / preferred_username), never by email and never auto-created: accounts
+    # come from the K Garden access sync. The login page then goes straight to the K Garden sign-in.
+    oidc_match_employee_code: bool = False
     # Default role handed to users who self-register after the very first
     # (bootstrap) user. ``viewer`` is the safe default - read-only across
     # the app. Can be raised to ``editor`` or ``manager`` for trusted

@@ -5520,7 +5520,7 @@ async def export_boq_gaeb(
     # Load project for label text + currency.
     project_repo = ProjectRepository(session)
     project = await project_repo.get_by_id(boq_data.project_id)
-    project_name = project.name if project else "OpenConstructionERP Project"
+    project_name = project.name if project else "KGF-Construction Project"
     project_currency = (project.currency or "").strip()[:3].upper() if project else ""
 
     # Build the schema-valid document via the pure, unit-tested builder.
@@ -5591,7 +5591,7 @@ async def export_boq_bc3(
     # Load project for label text + currency.
     project_repo = ProjectRepository(session)
     project = await project_repo.get_by_id(boq_data.project_id)
-    project_name = project.name if project else "OpenConstructionERP Project"
+    project_name = project.name if project else "KGF-Construction Project"
     project_currency = (project.currency or "").strip()[:3].upper() if project else ""
 
     # The builder walks every line of the bill and is pure CPU, so it runs in a
