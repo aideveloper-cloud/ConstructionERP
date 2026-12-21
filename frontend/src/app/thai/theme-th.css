@@ -1,3 +1,4 @@
+@import url("https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&family=Sarabun:wght@400;500;600;700&display=swap");
 /* ConstructionERP ฉบับไทย — ธีมตามแบบ constructionerp_production_ui.html
    โหลดต่อจาก index.css เพื่อ override token เดิม โดยไม่แก้ไฟล์ต้นฉบับ
    (ธีมมืดยังใช้ token ของ .dark ใน index.css ตามเดิม) */
@@ -132,3 +133,31 @@ table th {
 .dark .border-\[\#fecaca\] { border-color: rgba(248, 113, 113, 0.35); }
 .dark .border-\[\#bbf7d0\] { border-color: rgba(74, 222, 128, 0.35); }
 .dark .border-\[\#edf1f6\] { border-color: var(--oe-border-light); }
+
+/* ===== KGF brand, style A (kgarden-platform/brand/README.md, เลือกเมื่อ 2026-12-21) =====
+   เมนูซ้ายสีถ่าน #1f1f1f + เส้นส้ม 3px, เมนูที่เลือกพื้นส้มตัวอักษรสีถ่าน, สีหลัก (ปุ่ม ลิงก์) เป็นส้ม KGF,
+   หัวข้อ Prompt เนื้อหา Sarabun  แทนสีกรมท่า/น้ำเงินเดิม  ธีมมืดยังใช้ token เดิม */
+:root:not(.dark) {
+  --oe-blue: #d97f06;
+  --oe-blue-hover: #e0921a;
+  --oe-blue-active: #c06f00;
+  --oe-blue-dark: #a35f00;
+  --oe-blue-text: #a35f00;
+  --oe-blue-subtle: #fdf1dc;
+  --oe-blue-ch: 217 127 6;
+}
+:root {
+  --oe-font-sans: 'Sarabun', 'Inter', 'Noto Sans Thai', 'Leelawadee UI', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --th-side-top: #1f1f1f;
+  --th-side-bottom: #1f1f1f;
+  --th-side-ink: #f3f3f3;
+  --th-side-muted: #c8c8c8;
+  --th-side-dim: #8a8a8a;
+  --th-side-active: #f5a623;
+}
+h1, h2, h3, h4, .th-side { font-family: 'Prompt', 'Sarabun', 'Noto Sans Thai', sans-serif; }
+.th-side { border-top: 3px solid #f5a623; }
+.th-side-link[aria-current='page'] {
+  color: #1f1f1f;
+  box-shadow: none;
+}

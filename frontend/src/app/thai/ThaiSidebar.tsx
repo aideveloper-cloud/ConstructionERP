@@ -29,7 +29,7 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { useBrandingStore } from '@/stores/useBrandingStore';
 import { normalizeRole } from '@/shared/lib/roles';
 import { useInboxQuery } from '@/features/inbox/useInbox';
-import { BRAND_MARK_SRC, PRODUCT_NAME } from './flags';
+import { PRODUCT_NAME } from './flags';
 
 interface ThaiNavItem {
   key: string;
@@ -100,13 +100,13 @@ export function ThaiSidebar({ onClose }: { onClose?: () => void }) {
       aria-label={t('th_ui.nav.aria', { defaultValue: 'เมนูหลัก' })}
     >
       <div className="flex items-center gap-3 border-b border-white/10 px-2 pb-4">
-        {/* พื้นขาวเพราะตัวอักษรในโลโก้เป็นสีดำ จะจมหายบนเมนูสีกรมท่า */}
-        <div className="grid h-[38px] w-[38px] shrink-0 place-items-center rounded-[11px] bg-white p-0.5" aria-hidden>
-          <img src={BRAND_MARK_SRC} alt="" className="h-full w-full object-contain" draggable={false} />
+        {/* KGF brand style A: โลโก้กลับสี (ขาว-ส้ม) บนเมนูสีถ่าน ไม่ต้องมีกล่องขาว */}
+        <div className="grid h-[40px] w-[40px] shrink-0 place-items-center" aria-hidden>
+          <img src="/brand/kgf-mark-reverse.png" alt="" className="h-full w-full object-contain" draggable={false} />
         </div>
         <div className="min-w-0">
           <strong className="block truncate text-[15px] tracking-tight text-white">{PRODUCT_NAME}</strong>
-          <small className="block truncate text-[11px] text-[#91a4c0]">
+          <small className="block truncate text-[11px] text-[#b8b8b8]">
             {t('th_ui.brand_tagline', { defaultValue: 'ระบบบริหารงานรับเหมาก่อสร้าง' })}
           </small>
         </div>
